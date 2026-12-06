@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- University of Michigan brand colors, checked at brand.umich.edu/design-community/colors -->
+    <color name="um_blue">#00274C</color>
+    <color name="um_maize">#FFCB05</color>
+    <!-- Window backgrounds shown before Compose draws. The Material 3 scheme itself lives in ui/theme/Color.kt. -->
+    <color name="window_background_light">#F7F8FA</color>
+    <color name="window_background_dark">#00060F</color>
+    <color name="ic_launcher_background">@color/um_blue</color>
+    <!-- The themed (monochrome) icon layer: the launcher replaces this color with the wallpaper tint. -->
+    <color name="ic_launcher_monochrome">#FFFFFF</color>
+</resources>

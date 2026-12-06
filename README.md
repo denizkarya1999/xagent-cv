@@ -1,0 +1,230 @@
+# xAgent CV
+
+An on-device robot-vision agent for Android, built for the Google Pixel 8a.
+
+A fast detector (YOLO26n) finds the objects in the camera frame. A small vision-language model
+(SmolVLM2-256M) then looks at the image and the detector text and picks one action for a robot,
+such as `MOVE_FORWARD` or `STOP`. Both models run on the phone. The app has no internet
+permission, so no image leaves the device.
+
+The app works on a live camera feed and on local files (photos and MP4 videos).
+
+## Screenshots
+
+Taken on the Android emulator (Pixel 8a profile, Android 17), not on the phone.
+
+| Live | Prompt and Actions | Final prompt | About (dark) | Models missing |
+| --- | --- | --- | --- | --- |
+| ![Live mode](docs/screenshots/live.png) | ![Prompt and Actions](docs/screenshots/prompt.png) | ![Final prompt and token budget](docs/screenshots/final_prompt.png) | ![About, dark theme](docs/screenshots/about_dark.png) | ![Models not found](docs/screenshots/models_missing.png) |
+
+## Features
+
+- **Detect, Live mode.** CameraX preview with a box overlay. The detector runs about once a
+  second. The VLM runs when the set of detected objects changes (at most every 5 seconds) or
+  when you tap **Run now**.
+- **Detect, File mode.** Pick a JPG, PNG or WebP image or an MP4 video with the system file
+  picker. No storage permission is needed, and File mode works when the camera permission is
+  denied. Videos get a frame slider (one step per second). Large photos (64 MP) are decoded
+  scaled down, never at full size. EXIF rotation is applied.
+- **One pipeline for both modes.** Bitmap in; detections, scene text, VLM answer and parsed
+  action out. Scene text looks like `person (92%) left, near`.
+- **Reflex rule.** When one box covers more than 25% of the frame on two frames in a row, the
+  reflex action is used at once and the VLM is skipped. The limit is a setting.
+- **Prompt and Actions.** Edit the instruction, the reasoning mode (Off or Short), the answer
+  length and the action list (add, edit, delete, reorder). Choose the reflex and fallback
+  actions. A live preview shows the exact final prompt and its token count, warns when it may
+  overflow the 512-token context, and blocks saving when it clearly does not fit.
+  **Test on current image** runs the prompt without sending anything to the robot.
+- **Robot hook.** In Live mode every parsed action is passed to `RobotLink.onAction(action)`.
+  File mode only shows `Would run: ACTION` unless you turn on
+  "Send actions to robot from file mode".
+- **Heat aware.** When the phone reports thermal status MODERATE or worse, detection drops to
+  every 2 seconds, automatic VLM runs pause and the app shows "Cooling down".
+- **Maize and blue Material 3 theme**, light and dark (follows the system), edge to edge, with a
+  themed (monochrome) launcher icon.
+
+## How it works
+
+```
+frame (camera or file)
+  -> YOLO26n      PyTorch Mobile lite interpreter, 1x3x640x640, letterboxed, NMS in the app
+  -> scene text   "bus (90%) center, near; person (85%) left, near"
+  -> reflex rule  large box on 2 frames in a row -> reflex action, VLM skipped
+  -> SmolVLM2     ExecuTorch, 512x512 image (64 image tokens) + prompt, greedy decoding
+  -> parser       first allowed action name in the answer, else the fallback action
+  -> RobotLink.onAction(action)   (Live mode)
+```
+
+The detector and the VLM share one inference thread, so they never run at the same time, and
+only one VLM job runs at once.
+
+### Runtimes
+
+| Model | File | Runtime on Android |
+| --- | --- | --- |
+| YOLO26n | `yolo.pt` (TorchScript, mobile-optimized, lite interpreter format) | `org.pytorch:pytorch_android_lite:2.1.0` (`org.pytorch.Module`) |
+| SmolVLM2-256M | `smolvlm.pte` (ExecuTorch, XNNPACK, 8-bit weights) | `org.pytorch:executorch-android:1.5.1` (`org.pytorch.executorch.Module`) |
+
+Two things differ from what you might expect:
+
+- **The VLM is driven with ExecuTorch's generic `Module`, not `LlmModule`.** The prebuilt
+  `.pte` has three methods (`vision_encoder`, `token_embeddings`, `text_model`) and none of the
+  metadata `LlmModule` needs, so `LlmModule` cannot load it. The app calls the three methods
+  itself and has its own tokenizer (byte-level BPE read from `tokenizer.json`) and decoding
+  loop. The token sequence follows the SmolVLM chat template and was checked against the
+  Hugging Face tokenizer and the ExecuTorch Python runtime.
+- **`optimize=True` is not used in the Ultralytics export.** Current Ultralytics rejects it for
+  TorchScript. The notebook exports plain TorchScript and then runs PyTorch's
+  `optimize_for_mobile` and `_save_for_lite_interpreter` in a separate PyTorch 2.2 environment.
+
+## Requirements
+
+- Android 8.0 (API 26) or later, 64-bit ARM (`arm64-v8a`). Built with compileSdk 37.2, targetSdk 37.
+- About 450 MB of free storage for the app and the model files.
+- Built for the Google Pixel 8a (Tensor G3, 8 GB RAM). It should run on other recent 64-bit
+  ARM phones.
+
+## Measured on the Pixel 8a
+
+Measured on a real Pixel 8a (Tensor G3, Android 17) on December 6, 2026, with 4 threads for
+each model. Details, conditions and the 2, 3 and 4 thread comparison are in
+[TESTING.md](TESTING.md).
+
+| What | Measured |
+| --- | --- |
+| YOLO26n, one frame (preprocess + model + decode and NMS), median of 10 | 166 to 168 ms |
+| SmolVLM2 image encoder | 1.3 to 1.7 s |
+| SmolVLM2 first token (81-token prompt) | 1.5 to 1.9 s |
+| SmolVLM2 each further token | about 39 ms |
+| Whole pipeline on one photo, default prompt, one-action answer | 2.0 to 2.3 s |
+| App memory after loading both models | 679 MB (PSS) |
+| Thread count | 4 is fastest (2: 266 ms, 3: 194 ms, 4: 168 ms for YOLO) |
+
+These times come from the automated tests, with the screen off. In that state Android does
+not give the process the phone's fastest core, so times in the app on screen may differ. Times
+in Live mode on screen were not measured.
+
+## Setup
+
+### 1. Make the model files
+
+Open `xAgent_CV_Model_Export.ipynb` in Google Colab (free CPU runtime is enough) and run it
+from top to bottom. It writes four files to `Machine Learning/Exports` on your Google Drive:
+
+| File | Size | What it is |
+| --- | --- | --- |
+| `yolo.pt` | about 10 MB | YOLO26n for the PyTorch Mobile lite interpreter |
+| `labels.txt` | under 1 kB | the 80 class names, one per line |
+| `smolvlm.pte` | about 348 MB | SmolVLM2-256M for ExecuTorch |
+| `tokenizer.json` | about 3.5 MB | the SmolVLM2 tokenizer |
+
+The model files are not in this repository and not in the APK.
+
+### 2. Install the app
+
+Build it (see below) or copy `Install xAgent.apk` to the phone and open it with a file
+manager. Android asks you to allow "Install unknown apps" for that file manager the first time.
+
+### 3. Give the app the model files
+
+Either way works. The app reads from the first folder that has all four files.
+
+**From a computer**, with the phone connected by USB:
+
+```bash
+adb shell mkdir -p /sdcard/Android/data/com.deniz.xagentcv/files/models
+adb push yolo.pt        /sdcard/Android/data/com.deniz.xagentcv/files/models/
+adb push labels.txt     /sdcard/Android/data/com.deniz.xagentcv/files/models/
+adb push smolvlm.pte    /sdcard/Android/data/com.deniz.xagentcv/files/models/
+adb push tokenizer.json /sdcard/Android/data/com.deniz.xagentcv/files/models/
+```
+
+Open the app once before pushing, so that the folder exists and belongs to the app.
+
+**On the phone:** download the four files (for example with the Google Drive app), open
+xAgent CV, tap **Import models** and select them. The app copies them into its own storage and
+shows the progress.
+
+If files are missing, the app starts on a "Models not found" screen that lists which ones.
+
+### 4. Run order
+
+1. Run the notebook in Colab.
+2. Install the app and open it once.
+3. Copy the four model files (adb or Import models) and tap **Check again**.
+4. Open **Detect**. Live mode asks for the camera. File mode does not need it.
+
+## Build from source
+
+```bash
+./gradlew assembleDebug        # debug APK
+./gradlew assembleRelease      # release APK (R8, arm64-v8a only)
+./gradlew testDebugUnitTest    # JVM unit tests
+./gradlew lint
+```
+
+Requirements: JDK 17 or later (tested with JDK 21) and the Android SDK (platform 37.2).
+
+Release signing reads a properties file that is kept outside the repository:
+`~/.xagentcv/keystore.properties`, or the path in `XAGENTCV_KEYSTORE_PROPERTIES`, with
+`storeFile`, `storePassword`, `keyAlias` and `keyPassword`. Without it the release build is
+signed with the debug key so that it still installs.
+
+For an x86_64 emulator add `-PemulatorAbi` (the delivered APK is built without it).
+
+## Connecting a robot
+
+All actions leave the app through one function, in
+`app/src/main/java/com/deniz/xagentcv/robot/RobotLink.kt`:
+
+```kotlin
+RobotLink.handler = { action -> /* send "MOVE_FORWARD", "STOP", ... to your robot */ }
+```
+
+It is called on a background thread. Until you set a handler, actions are only logged
+(`adb logcat -s XAgentRobot`).
+
+## Logs
+
+| Tag | What it shows |
+| --- | --- |
+| `XAgentPerf` | stage times per run: preprocess, YOLO, decode + NMS, VLM first token, VLM total |
+| `XAgentMemory` | process memory (PSS, native heap) before and after loading the models |
+| `XAgentModels` | which folder the models were loaded from, and load times |
+| `XAgentRobot` | every action passed to `onAction` |
+
+## Known limits
+
+- **16 KB page size.** Three native libraries from PyTorch Mobile 2.1.0 (`libpytorch_jni_lite.so`,
+  `libfbjni.so`, `libc++_shared.so`) are aligned for 4 KB pages only. The Pixel 8a uses 4 KB
+  pages and is not affected. On a device with 16 KB pages Android runs the app in
+  compatibility mode and shows a notice at start. PyTorch Mobile is no longer developed, so the
+  way to remove this limit is to move YOLO to ExecuTorch (`yolo.pte`).
+- **512-token context.** The image takes 64 tokens and the chat markers 11. The rest is shared
+  by the prompt and the answer. The app shortens the detector text when needed.
+- **A running VLM call cannot be interrupted in the middle of one model call.** Cancelling (mode
+  switch, new file) takes effect between the image encoder, the prompt pass and each new token.
+- **ExecuTorch 1.5.1 ends the process on some native errors instead of throwing.** The app
+  checks the files, the method names and the token count before it calls into ExecuTorch.
+- CPU only. No NNAPI, GPU or TPU.
+
+## Models, licenses and credits
+
+- **YOLO26n** by [Ultralytics](https://github.com/ultralytics/ultralytics), AGPL-3.0 (or an
+  Ultralytics Enterprise license). The weights are downloaded by the notebook and are not part
+  of this repository or the APK.
+- **SmolVLM2-256M-Video-Instruct** by
+  [Hugging Face TB](https://huggingface.co/HuggingFaceTB/SmolVLM2-256M-Video-Instruct),
+  Apache-2.0. The prebuilt ExecuTorch file comes from
+  [mlboydaisuke/SmolVLM2-256M-ExecuTorch](https://huggingface.co/mlboydaisuke/SmolVLM2-256M-ExecuTorch).
+- [PyTorch Mobile](https://pytorch.org/mobile/) and
+  [ExecuTorch](https://github.com/pytorch/executorch), BSD-style licenses.
+- The app code in this repository is under the [MIT License](LICENSE).
+
+The maize and blue colors are a personal choice. The app uses no university logo or trademark.
+
+Not an official University of Michigan app.
+
+---
+
+xAgent CV 1.0, December 6, 2026, Developer Deniz K. Acikbas, https://denizkarya1999.github.io

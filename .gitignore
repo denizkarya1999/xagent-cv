@@ -1,0 +1,50 @@
+# ---- Android / Gradle ----
+.gradle/
+build/
+**/build/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+.idea/
+*.iml
+.kotlin/
+
+# ---- Signing: never commit keys or passwords ----
+*.keystore
+*.jks
+*.p12
+*.pem
+keystore.properties
+signing.properties
+
+# ---- Model files: get them with the notebook (see README) ----
+*.pt
+*.pte
+*.torchscript
+*.onnx
+tokenizer.json
+android_assets/
+android_assets.zip
+Machine Learning/
+
+# ---- Delivered APK copy ----
+release/
+
+# ---- Python / notebook ----
+.ipynb_checkpoints/
+__pycache__/
+*.pyc
+.venv/
+venv/
+runs/
+
+# ---- OS / editors ----
+.DS_Store
+Thumbs.db
+*.swp
+.claude/

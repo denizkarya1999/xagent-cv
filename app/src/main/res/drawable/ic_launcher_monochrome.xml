@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Eye outline with the iris cut out -->
+    <path
+        android:fillColor="@color/ic_launcher_monochrome"
+        android:fillType="evenOdd"
+        android:pathData="M29,54 C37,40.5 45.5,35 54,35 C62.5,35 71,40.5 79,54 C71,67.5 62.5,73 54,73 C45.5,73 37,67.5 29,54 Z M54,54 m-14,0 a14,14 0 1,0 28,0 a14,14 0 1,0 -28,0" />
+    <!-- Lens ring with the pupil cut out -->
+    <path
+        android:fillColor="@color/ic_launcher_monochrome"
+        android:fillType="evenOdd"
+        android:pathData="M54,54 m-9.5,0 a9.5,9.5 0 1,0 19,0 a9.5,9.5 0 1,0 -19,0 M54,54 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0" />
+</vector>

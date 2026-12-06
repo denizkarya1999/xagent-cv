@@ -1,0 +1,485 @@
+{
+ "vectors": [
+  {
+   "text": "Hello world",
+   "ids": [
+    19556,
+    905
+   ],
+   "decoded": "Hello world"
+  },
+  {
+   "text": "You control a small robot. Look at the image and the detector text.",
+   "ids": [
+    2683,
+    1533,
+    253,
+    1165,
+    8085,
+    30,
+    8432,
+    418,
+    260,
+    2443,
+    284,
+    260,
+    17747,
+    1694,
+    30
+   ],
+   "decoded": "You control a small robot. Look at the image and the detector text."
+  },
+  {
+   "text": "person (92%) left, near; chair (71%) center, far",
+   "ids": [
+    10202,
+    365,
+    41,
+    34,
+    8402,
+    2049,
+    28,
+    2141,
+    43,
+    9192,
+    365,
+    39,
+    33,
+    8402,
+    3712,
+    28,
+    1869
+   ],
+   "decoded": "person (92%) left, near; chair (71%) center, far"
+  },
+  {
+   "text": "MOVE_FORWARD, TURN_LEFT, TURN_RIGHT, STOP",
+   "ids": [
+    12850,
+    18525,
+    79,
+    15789,
+    71,
+    20055,
+    28,
+    312,
+    38544,
+    79,
+    38125,
+    28,
+    312,
+    38544,
+    79,
+    27282,
+    28,
+    5022,
+    7627
+   ],
+   "decoded": "MOVE_FORWARD, TURN_LEFT, TURN_RIGHT, STOP"
+  },
+  {
+   "text": "  two  spaces\nand\ttabs \n\n end ",
+   "ids": [
+    216,
+    827,
+    216,
+    5600,
+    198,
+    397,
+    197,
+    100,
+    7366,
+    38028,
+    1112,
+    216
+   ],
+   "decoded": "  two  spaces\nand\ttabs \n\n end "
+  },
+  {
+   "text": "Year 2026, 3.14 and 1,000,000",
+   "ids": [
+    19840,
+    216,
+    34,
+    32,
+    34,
+    38,
+    28,
+    216,
+    35,
+    30,
+    33,
+    36,
+    284,
+    216,
+    33,
+    28,
+    32,
+    32,
+    32,
+    28,
+    32,
+    32,
+    32
+   ],
+   "decoded": "Year 2026, 3.14 and 1,000,000"
+  },
+  {
+   "text": "caf\u00e9 na\u00efve \u2014 \u00fcn\u00efc\u00f6d\u00e9 \u65e5\u672c\u8a9e \ud83d\ude97",
+   "ids": [
+    83,
+    1939,
+    2756,
+    15486,
+    46494,
+    1841,
+    5549,
+    137,
+    94,
+    25972,
+    83,
+    7466,
+    84,
+    2756,
+    17097,
+    241,
+    115,
+    40993,
+    179,
+    120,
+    248,
+    15107,
+    244,
+    241
+   ],
+   "decoded": "caf\u00e9 na\u00efve \u2014 \u00fcn\u00efc\u00f6d\u00e9 \u65e5\u672c\u8a9e \ud83d\ude97"
+  },
+  {
+   "text": "<|im_start|>User:<fake_token_around_image><global-img><image><image><fake_token_around_image>What is in this image?<end_of_utterance>\nAssistant:",
+   "ids": [
+    1,
+    11126,
+    42,
+    49189,
+    49152,
+    49190,
+    49190,
+    49189,
+    1780,
+    314,
+    281,
+    451,
+    2443,
+    47,
+    49279,
+    198,
+    9519,
+    9531,
+    42
+   ],
+   "decoded": "User:What is in this image?\nAssistant:"
+  },
+  {
+   "text": "it's don't we'll I'm they've you'd he'd",
+   "ids": [
+    269,
+    506,
+    1326,
+    982,
+    392,
+    3060,
+    339,
+    5248,
+    502,
+    3543,
+    346,
+    6737,
+    384,
+    6737
+   ],
+   "decoded": "it's don't we'll I'm they've you'd he'd"
+  },
+  {
+   "text": "You control a small robot. Look at the image and the detector text.\nDetector: no objects detected\nAllowed actions:\nMOVE_FORWARD: the path ahead is clear\nSTOP\nAnswer with exactly one action name and nothing else.",
+   "ids": [
+    2683,
+    1533,
+    253,
+    1165,
+    8085,
+    30,
+    8432,
+    418,
+    260,
+    2443,
+    284,
+    260,
+    17747,
+    1694,
+    30,
+    198,
+    11291,
+    10287,
+    42,
+    787,
+    3401,
+    8751,
+    198,
+    30570,
+    277,
+    3643,
+    42,
+    198,
+    12850,
+    18525,
+    79,
+    15789,
+    71,
+    20055,
+    42,
+    260,
+    2050,
+    5976,
+    314,
+    2437,
+    198,
+    48124,
+    198,
+    21350,
+    351,
+    3869,
+    582,
+    2353,
+    1462,
+    284,
+    3878,
+    1745,
+    30
+   ],
+   "decoded": "You control a small robot. Look at the image and the detector text.\nDetector: no objects detected\nAllowed actions:\nMOVE_FORWARD: the path ahead is clear\nSTOP\nAnswer with exactly one action name and nothing else."
+  },
+  {
+   "text": "",
+   "ids": [],
+   "decoded": ""
+  },
+  {
+   "text": "a<image>b <|im_end|> c",
+   "ids": [
+    81,
+    49190,
+    82,
+    216,
+    2,
+    265
+   ],
+   "decoded": "ab  c"
+  },
+  {
+   "text": "\u2460\u2461\u2462 \u00bd \u2167 x\u00b2 \u0663",
+   "ids": [
+    173,
+    235,
+    250,
+    173,
+    235,
+    111,
+    173,
+    235,
+    112,
+    216,
+    16738,
+    216,
+    173,
+    223,
+    117,
+    1792,
+    19133,
+    216,
+    164,
+    113
+   ],
+   "decoded": "\u2460\u2461\u2462 \u00bd \u2167 x\u00b2 \u0663"
+  },
+  {
+   "text": "\u00a0nbsp\u2003emspace  x",
+   "ids": [
+    15442,
+    94,
+    32093,
+    321,
+    221,
+    1687,
+    6525,
+    216,
+    1792
+   ],
+   "decoded": "\u00a0nbsp\u2003emspace  x"
+  },
+  {
+   "text": "User:",
+   "ids": [
+    11126,
+    42
+   ],
+   "decoded": "User:"
+  },
+  {
+   "text": "\nAssistant:",
+   "ids": [
+    198,
+    9519,
+    9531,
+    42
+   ],
+   "decoded": "\nAssistant:"
+  },
+  {
+   "text": " leading space and trailing newline\n",
+   "ids": [
+    2899,
+    1898,
+    284,
+    35079,
+    725,
+    1311,
+    198
+   ],
+   "decoded": " leading space and trailing newline\n"
+  },
+  {
+   "text": "!!! ??? ... --- ___ ### $5.00 a_b-c/d\\e",
+   "ids": [
+    29646,
+    9148,
+    16693,
+    4563,
+    21749,
+    36670,
+    20749,
+    1885,
+    37,
+    30,
+    32,
+    32,
+    253,
+    79,
+    82,
+    29,
+    83,
+    31,
+    84,
+    76,
+    85
+   ],
+   "decoded": "!!! ??? ... --- ___ ### $5.00 a_b-c/d\\e"
+  },
+  {
+   "text": "non\u00a0breaking\u00a0space and ideographic\u3000space",
+   "ids": [
+    9033,
+    15442,
+    11194,
+    15442,
+    11602,
+    284,
+    1290,
+    4551,
+    12109,
+    218,
+    11602
+   ],
+   "decoded": "non\u00a0breaking\u00a0space and ideographic\u3000space"
+  },
+  {
+   "text": "tab\tthen  two spaces\n\nand a vertical\u000btab, next\u0085line, thin\u2009space",
+   "ids": [
+    15999,
+    197,
+    4888,
+    216,
+    827,
+    5600,
+    198,
+    198,
+    397,
+    253,
+    8681,
+    199,
+    15999,
+    28,
+    1867,
+    141,
+    223,
+    1311,
+    28,
+    5607,
+    321,
+    227,
+    11602
+   ],
+   "decoded": "tab\tthen  two spaces\n\nand a vertical\u000btab, next\u0085line, thin\u2009space"
+  },
+  {
+   "text": "trailing spaces   ",
+   "ids": [
+    4861,
+    4966,
+    5600,
+    333
+   ],
+   "decoded": "trailing spaces   "
+  },
+  {
+   "text": "  leading spaces and caf\u00e9 \u00fcber na\u00efve 12\u00bd \u4e2d\u6587 \u0434\u0430",
+   "ids": [
+    216,
+    2899,
+    5600,
+    284,
+    37366,
+    5549,
+    137,
+    593,
+    15486,
+    46494,
+    216,
+    33,
+    34,
+    16738,
+    216,
+    28589,
+    29184,
+    33427,
+    6511
+   ],
+   "decoded": "  leading spaces and caf\u00e9 \u00fcber na\u00efve 12\u00bd \u4e2d\u6587 \u0434\u0430"
+  },
+  {
+   "text": "line one\r\nline two \u2028line three",
+   "ids": [
+    1311,
+    582,
+    201,
+    198,
+    1311,
+    827,
+    216,
+    321,
+    118,
+    1311,
+    1296
+   ],
+   "decoded": "line one\r\nline two \u2028line three"
+  }
+ ],
+ "special": {
+  "<|endoftext|>": 0,
+  "<|im_start|>": 1,
+  "<|im_end|>": 2,
+  "<global-img>": 49152,
+  "<fake_token_around_image>": 49189,
+  "<image>": 49190,
+  "<end_of_utterance>": 49279
+ }
+}
