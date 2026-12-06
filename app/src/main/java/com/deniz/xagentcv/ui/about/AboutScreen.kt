@@ -95,12 +95,8 @@ fun AboutScreen(modifier: Modifier = Modifier) {
                     Icon(AppIcons.OpenLink, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                 }
             }
-        }
-        SectionCard {
-            InfoRow("Models", AppInfo.MODELS)
             HorizontalDivider()
-            Text(AppInfo.OPTIMIZED_FOR, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-            Text(AppInfo.DISCLAIMER, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            InfoRow("Models", AppInfo.MODELS)
         }
     }
 }

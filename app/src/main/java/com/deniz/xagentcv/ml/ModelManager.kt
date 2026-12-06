@@ -111,7 +111,7 @@ class ModelManager(context: Context) {
             val loadedTokenizer = BpeTokenizer.fromJson(File(dir, ModelFiles.TOKENIZER).readText())
             val t1 = SystemClock.elapsedRealtime()
 
-            _state.value = ModelState.Loading("Loading YOLO26n")
+            _state.value = ModelState.Loading("Loading YOLOv26n")
             val yolo = YoloDetector(File(dir, ModelFiles.YOLO), labels, yoloThreads)
             val t2 = SystemClock.elapsedRealtime()
 

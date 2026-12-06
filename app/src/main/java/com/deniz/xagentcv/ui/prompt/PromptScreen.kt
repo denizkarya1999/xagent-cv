@@ -30,9 +30,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderState
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,33 +50,30 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.deniz.xagentcv.MainViewModel
-import com.deniz.xagentcv.PromptTestState
 import com.deniz.xagentcv.core.ActionRules
 import com.deniz.xagentcv.core.PromptBudget
 import com.deniz.xagentcv.core.PromptBuilder
 import com.deniz.xagentcv.core.PromptConfig
 import com.deniz.xagentcv.core.PromptDraft
 import com.deniz.xagentcv.core.ReasoningMode
+import com.deniz.xagentcv.core.ReflexTracker
 import com.deniz.xagentcv.core.RobotAction
 import com.deniz.xagentcv.data.AppSettings
-import com.deniz.xagentcv.ml.ActionSource
 import com.deniz.xagentcv.ml.ModelState
 import com.deniz.xagentcv.ui.Banner
 import com.deniz.xagentcv.ui.BannerKind
 import com.deniz.xagentcv.ui.FieldLabel
 import com.deniz.xagentcv.ui.SectionCard
-import com.deniz.xagentcv.ui.quietSliderColors
 import com.deniz.xagentcv.ui.quietTrackColor
 import com.deniz.xagentcv.ui.theme.AppIcons
 import com.deniz.xagentcv.ui.theme.Spacing
 import com.deniz.xagentcv.ui.theme.XAgentTheme
-import kotlin.math.roundToInt
 
 private const val EXAMPLE_SCENE = "person (92%) left, near"
 
 /**
  * "Prompt and Actions": the instruction, the reasoning mode, the answer length, the action list and
- * the reflex / fallback actions, with a live preview of the final prompt and its token budget.
+ * the reflex action, with a live preview of the final prompt and its token budget.
  * Edits are kept as a draft until "Save"; everything saved survives restarts.
  */
 @Composable
@@ -87,7 +81,6 @@ fun PromptScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val draft by vm.draft.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val models by vm.models.collectAsStateWithLifecycle()
-    val test by vm.promptTest.collectAsStateWithLifecycle()
 
     val errors = draft.errors()
     val config = draft.toConfig()
@@ -130,7 +123,6 @@ fun PromptScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             )
         }
 
-        TestCard(test, onTest = vm::testDraft)
         AppSettingsCard(settings, vm)
     }
 
@@ -241,10 +233,7 @@ private fun ActionsCard(draft: PromptDraft, errors: Map<String, String>, vm: Mai
             if (index > 0) HorizontalDivider()
             ActionRow(
                 action = action,
-                role = buildList {
-                    if (action.name == draft.reflexAction) add("reflex")
-                    if (action.name == draft.fallbackAction) add("fallback")
-                }.joinToString(", "),
+                role = if (action.name == draft.reflexAction) "reflex" else "",
                 canMoveUp = index > 0,
                 canMoveDown = index < draft.actions.lastIndex,
                 canDelete = draft.actions.size > 1,
@@ -363,23 +352,19 @@ private fun ActionDialog(
 @Composable
 private fun SpecialActionsCard(draft: PromptDraft, errors: Map<String, String>, vm: MainViewModel) {
     val names = draft.actions.map { it.name }
-    SectionCard(title = "Reflex and fallback") {
+    SectionCard(title = "Reflex action") {
         ActionPicker(
             label = "Reflex action",
-            help = "Used at once, without the VLM, when one object fills more of the frame than the reflex limit on two frames in a row.",
+            help = "Used at once, without the VLM, when one object fills more than ${ReflexTracker.DEFAULT_THRESHOLD_PERCENT}% of the frame on two frames in a row.",
             value = draft.reflexAction,
             options = names,
             error = errors[PromptBuilder.FIELD_REFLEX],
             onPick = { name -> vm.updateDraft { it.copy(reflexAction = name) } },
         )
-        HorizontalDivider()
-        ActionPicker(
-            label = "Fallback action",
-            help = "Used when the model's answer is empty or names no allowed action.",
-            value = draft.fallbackAction,
-            options = names,
-            error = errors[PromptBuilder.FIELD_FALLBACK],
-            onPick = { name -> vm.updateDraft { it.copy(fallbackAction = name) } },
+        Text(
+            "If the VLM fails, the result is the standard ${ActionRules.ERROR}.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -456,103 +441,15 @@ private fun PreviewCard(config: PromptConfig, budget: PromptBudget.Report) {
 }
 
 @Composable
-private fun TestCard(test: PromptTestState, onTest: () -> Unit) {
-    SectionCard(title = "Test") {
-        Text(
-            "Runs the prompt above (saved or not) on the latest camera frame or the opened file. Nothing is sent to the robot.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Button(onClick = onTest, enabled = !test.running) {
-            Icon(AppIcons.Play, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(Spacing.small))
-            Text("Test on current image")
-        }
-        if (test.running) LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), trackColor = quietTrackColor())
-        test.message?.let { Banner(it, if (test.isError) BannerKind.ERROR else BannerKind.INFO) }
-        if (test.running || test.action != null || test.answer.isNotEmpty() || test.sceneText.isNotEmpty()) {
-            test.imageSource?.let {
-                Text("Image: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            FieldLabel("Detector")
-            Text(test.sceneText.ifEmpty { "Running" }, style = MaterialTheme.typography.bodyLarge)
-            FieldLabel("VLM answer")
-            Text(test.answer.trimStart().ifBlank { if (test.running) "Thinking" else "(empty)" }, style = MaterialTheme.typography.bodyLarge)
-            if (test.action != null) {
-                FieldLabel("Parsed action")
-                val source = when (test.source) {
-                    ActionSource.VLM -> "from the answer"
-                    ActionSource.FALLBACK -> "fallback"
-                    ActionSource.REFLEX -> "reflex"
-                    null -> ""
-                }
-                Text(
-                    "Would run: ${test.action} ($source)" + (test.vlmTotalMs?.let { ", $it ms" } ?: ""),
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
 private fun AppSettingsCard(settings: AppSettings, vm: MainViewModel) {
     SectionCard(title = "Settings") {
-        val reflexLimit = remember(settings.reflexThresholdPercent) {
-            // SliderState(start value, steps between the ends, range): one step every 5%.
-            SliderState(
-                settings.reflexThresholdPercent.toFloat(),
-                (AppSettings.MAX_REFLEX_PERCENT - AppSettings.MIN_REFLEX_PERCENT) / 5 - 1,
-                AppSettings.MIN_REFLEX_PERCENT.toFloat()..AppSettings.MAX_REFLEX_PERCENT.toFloat(),
-            )
-        }
-        FieldLabel("Reflex limit: ${reflexLimit.value.roundToInt()}% of the frame")
-        Slider(
-            state = reflexLimit,
-            colors = quietSliderColors(),
-            onValueChange = { reflexLimit.value = (it / 5f).roundToInt() * 5f },
-            onValueChangeFinished = { vm.updateSettings { it.copy(reflexThresholdPercent = reflexLimit.value.roundToInt()) } },
-        )
-        Text(
-            "When one detected object covers more than this, the reflex action is used. Default 25%.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        HorizontalDivider()
-        SwitchRow(
-            title = "Send actions to robot from file mode",
-            help = "Off: File mode only shows \"Would run: ACTION\".",
-            checked = settings.sendFileActionsToRobot,
-            onChange = { on -> vm.updateSettings { it.copy(sendFileActionsToRobot = on) } },
-        )
-        HorizontalDivider()
-        SwitchRow(
-            title = "Show debug line",
-            help = "Shows YOLO speed, VLM latency and memory use under the result.",
-            checked = settings.showDebugLine,
-            onChange = { on -> vm.updateSettings { it.copy(showDebugLine = on) } },
-        )
-        HorizontalDivider()
         ThreadPicker("YOLO threads", settings.yoloThreads) { n -> vm.updateSettings { it.copy(yoloThreads = n) } }
         ThreadPicker("VLM threads (reloads the model)", settings.vlmThreads) { n -> vm.updateSettings { it.copy(vlmThreads = n) } }
         Text(
-            "CPU threads used by each model. More is not always faster: measure on your phone and keep the fastest.",
+            "CPU threads used by each model. ${AppSettings.DEFAULT_THREADS} was the fastest on the Pixel 8a.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-    }
-}
-
-@Composable
-private fun SwitchRow(title: String, help: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.item)) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(help, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Switch(checked = checked, onCheckedChange = onChange)
     }
 }
 

@@ -19,7 +19,6 @@ class PromptBuilderTest {
         assertEquals(32, config.maxAnswerTokens)
         assertEquals(listOf("MOVE_FORWARD", "TURN_LEFT", "TURN_RIGHT", "STOP"), config.actionNames)
         assertEquals("STOP", config.reflexAction)
-        assertEquals("STOP", config.fallbackAction)
     }
 
     @Test
@@ -84,7 +83,6 @@ class PromptBuilderTest {
         assertTrue(PromptBuilder.FIELD_MAX_TOKENS in PromptBuilder.validate(PromptConfig(maxAnswerTokens = -1)))
         assertTrue(PromptBuilder.FIELD_ACTIONS in PromptBuilder.validate(PromptConfig(actions = emptyList())))
         assertTrue(PromptBuilder.FIELD_REFLEX in PromptBuilder.validate(PromptConfig(reflexAction = "JUMP")))
-        assertTrue(PromptBuilder.FIELD_FALLBACK in PromptBuilder.validate(PromptConfig(fallbackAction = "JUMP")))
         assertFalse(PromptBuilder.FIELD_MAX_TOKENS in PromptBuilder.validate(PromptConfig(maxAnswerTokens = 256)))
     }
 

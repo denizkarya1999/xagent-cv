@@ -2,6 +2,7 @@ package com.deniz.xagentcv.ml
 
 import android.graphics.Bitmap
 import android.util.Log
+import com.deniz.xagentcv.core.ActionRules
 import com.deniz.xagentcv.core.AnswerParser
 import com.deniz.xagentcv.core.Detection
 import com.deniz.xagentcv.core.PromptBudget
@@ -12,7 +13,11 @@ import com.deniz.xagentcv.core.SceneText
 import com.deniz.xagentcv.quietly
 import kotlin.math.roundToInt
 
-enum class ActionSource { REFLEX, VLM, FALLBACK }
+/**
+ * Where a result came from. [ERROR] is the standard result when the VLM fails: the action is
+ * [ActionRules.ERROR] and the note says why.
+ */
+enum class ActionSource { REFLEX, VLM, ERROR }
 
 /** Time spent in each stage of one pipeline run, in milliseconds. VLM values are null when it did not run. */
 data class StageTimes(
@@ -33,10 +38,10 @@ data class PipelineResult(
     val reflexFired: Boolean,
     val vlmRan: Boolean,
     val vlmAnswer: String,
-    /** The decided action, or null when this run made no decision (detector only, or cancelled). */
+    /** The decided action ([ActionRules.ERROR] when the VLM failed), or null when this run made no decision (detector only, or cancelled). */
     val action: String?,
     val actionSource: ActionSource?,
-    /** A message for the user: empty answer, no action found, shortened prompt, VLM error. */
+    /** A message for the user: the standard VLM error with its cause, or a shortened prompt. */
     val note: String?,
     val noteIsError: Boolean,
     val prompt: String?,
@@ -52,7 +57,7 @@ interface PipelineListener {
 }
 
 /**
- * The one pipeline shared by Live mode, File mode and "Test on current image":
+ * The one pipeline shared by Live mode and File mode:
  *
  *     Bitmap -> YOLO detections -> scene text -> reflex rule -> VLM answer -> parsed action
  *
@@ -131,9 +136,9 @@ class VisionPipeline(val yolo: YoloDetector, val vlm: VlmEngine) {
             Log.w(TAG, "VLM could not run: ${e.message}")
             return result(
                 reflexFired = reflexFired,
-                action = prompt.fallbackAction,
-                source = ActionSource.FALLBACK,
-                note = "${e.message} Using the fallback action ${prompt.fallbackAction}.",
+                action = ActionRules.ERROR,
+                source = ActionSource.ERROR,
+                note = "$VLM_ERROR ${e.message}",
                 noteIsError = true,
                 promptText = text,
             )
@@ -145,14 +150,12 @@ class VisionPipeline(val yolo: YoloDetector, val vlm: VlmEngine) {
         }
 
         // 4. Answer -> action.
-        val parsed = AnswerParser.parse(output.text, prompt.actionNames, prompt.fallbackAction)
+        val parsed = AnswerParser.parse(output.text, prompt.actionNames)
         val notes = ArrayList<String>()
         when (parsed.outcome) {
             AnswerParser.Outcome.MATCHED -> Unit
-            AnswerParser.Outcome.EMPTY_ANSWER ->
-                notes += "The model returned an empty answer. Using the fallback action ${prompt.fallbackAction}."
-            AnswerParser.Outcome.NO_ACTION_FOUND ->
-                notes += "No allowed action was found in the answer. Using the fallback action ${prompt.fallbackAction}."
+            AnswerParser.Outcome.EMPTY_ANSWER -> notes += "$VLM_ERROR the answer was empty."
+            AnswerParser.Outcome.NO_ACTION_FOUND -> notes += "$VLM_ERROR the answer names no allowed action."
         }
         if (shortened) notes += "The detector text was shortened to fit the 512-token limit."
         if (output.stop == VlmStop.CONTEXT_FULL) notes += "The answer was cut because the 512-token limit was reached."
@@ -161,10 +164,10 @@ class VisionPipeline(val yolo: YoloDetector, val vlm: VlmEngine) {
             reflexFired = reflexFired,
             vlmRan = true,
             answer = output.text,
-            action = parsed.action,
-            source = if (parsed.usedFallback) ActionSource.FALLBACK else ActionSource.VLM,
+            action = parsed.action ?: ActionRules.ERROR,
+            source = if (parsed.failed) ActionSource.ERROR else ActionSource.VLM,
             note = notes.joinToString(" ").ifEmpty { null },
-            noteIsError = parsed.usedFallback,
+            noteIsError = parsed.failed,
             promptText = text,
         )
     }
@@ -185,5 +188,8 @@ class VisionPipeline(val yolo: YoloDetector, val vlm: VlmEngine) {
     companion object {
         private const val TAG = "XAgentPipeline"
         const val TAG_PERF = "XAgentPerf"
+
+        /** Start of the standard message shown when the VLM fails. The cause follows. */
+        const val VLM_ERROR = "VLM error:"
     }
 }

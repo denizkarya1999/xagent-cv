@@ -16,7 +16,5 @@ object AppInfo {
         "An on-device robot-vision agent. A fast detector finds the objects in view, and a small " +
             "vision-language model looks at the image and the detector text and picks one action for the robot. " +
             "Everything runs on the phone: no image leaves the device."
-    const val MODELS = "YOLO26n (object detection) and SmolVLM2-256M (vision-language model)"
-    const val OPTIMIZED_FOR = "Optimized for Google Pixel 8a"
-    const val DISCLAIMER = "A personal project. Not an official University of Michigan app."
+    const val MODELS = "YOLOv26n (CNN-based detector) and SmolVLM2-256M (VLM-based decision making)"
 }

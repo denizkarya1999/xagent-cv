@@ -8,8 +8,8 @@ import kotlinx.coroutines.flow.asStateFlow
 /**
  * The single place where a decided action leaves the app.
  *
- * [onAction] is called once for every parsed action in Live mode (and in File mode only when
- * "Send actions to robot from file mode" is on). Put the code that talks to your robot
+ * [onAction] is called once for every decision in Live mode, including the standard `ERROR` when
+ * the VLM fails. File mode never calls it: it only shows the decision. Put the code that talks to your robot
  * (Bluetooth, USB serial, Wi-Fi, ...) inside [onAction] or set [handler].
  * It is called on a background thread, never on the main thread.
  */

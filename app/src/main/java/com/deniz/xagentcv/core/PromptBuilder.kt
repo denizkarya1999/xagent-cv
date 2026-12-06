@@ -12,7 +12,6 @@ data class PromptConfig(
     val maxAnswerTokens: Int = DEFAULT_MAX_ANSWER_TOKENS,
     val actions: List<RobotAction> = ActionRules.DEFAULT_ACTIONS,
     val reflexAction: String = ActionRules.STOP,
-    val fallbackAction: String = ActionRules.STOP,
 ) {
     val actionNames: List<String> get() = actions.map { it.name }
 
@@ -74,7 +73,6 @@ object PromptBuilder {
         }
         ActionRules.listError(config.actions)?.let { errors[FIELD_ACTIONS] = it }
         if (config.reflexAction !in config.actionNames) errors[FIELD_REFLEX] = "Choose an action from the list."
-        if (config.fallbackAction !in config.actionNames) errors[FIELD_FALLBACK] = "Choose an action from the list."
         return errors
     }
 
@@ -82,5 +80,4 @@ object PromptBuilder {
     const val FIELD_MAX_TOKENS = "maxTokens"
     const val FIELD_ACTIONS = "actions"
     const val FIELD_REFLEX = "reflex"
-    const val FIELD_FALLBACK = "fallback"
 }

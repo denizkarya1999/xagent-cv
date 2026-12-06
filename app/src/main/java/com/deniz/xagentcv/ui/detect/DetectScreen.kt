@@ -61,7 +61,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -90,6 +89,10 @@ import com.deniz.xagentcv.ui.theme.Spacing
 import com.deniz.xagentcv.ui.theme.XAgentTheme
 import java.util.Locale
 import kotlin.math.roundToInt
+
+private const val DETECTOR_LABEL = "CNN-Based Detector (YOLOv26n)"
+private const val VLM_LABEL = "VLM-Based Decision Making (SmolVLM2-256M)"
+private const val DECISION_LABEL = "Decision Output"
 
 /** File types offered by "Choose file". No storage permission is needed: the system picker grants access. */
 private val PICKER_TYPES = arrayOf("image/jpeg", "image/png", "image/webp", "video/mp4")
@@ -337,8 +340,7 @@ private fun Controls(vm: MainViewModel, state: DetectUiState) {
                     }
                 }
                 Text(
-                    "The detector runs about once a second. The VLM runs when the detected objects change " +
-                        "(at most every 5 seconds) or when you tap Run now.",
+                    "Detection runs every second. The VLM decides when the scene changes or when you tap Run now.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -389,7 +391,7 @@ private fun VideoSlider(positionMs: Long, durationMs: Long, onSeek: (Long) -> Un
     }
 }
 
-/** YOLO text, the streaming VLM answer and the parsed action. */
+/** The detector text, the streaming VLM answer and the decision. */
 @Composable
 private fun ResultPanel(state: DetectUiState, settings: AppSettings) {
     val panel = state.panel
@@ -398,7 +400,7 @@ private fun ResultPanel(state: DetectUiState, settings: AppSettings) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), trackColor = quietTrackColor())
         }
 
-        FieldLabel("Detector (YOLO26n)")
+        FieldLabel(DETECTOR_LABEL)
         Text(
             text = when {
                 panel.hasResult -> panel.sceneText
@@ -410,7 +412,7 @@ private fun ResultPanel(state: DetectUiState, settings: AppSettings) {
         )
         panel.reflexNote?.let { Banner(it, BannerKind.ERROR) }
 
-        FieldLabel(if (panel.vlmRunning) "VLM answer (SmolVLM2-256M), writing" else "VLM answer (SmolVLM2-256M)")
+        FieldLabel(VLM_LABEL)
         Text(
             // The model's answer starts with a space (it continues "Assistant:"); it is not shown.
             text = panel.vlmAnswer.trimStart().ifBlank { if (panel.vlmRunning) "Thinking" else "No answer yet." },
@@ -418,30 +420,22 @@ private fun ResultPanel(state: DetectUiState, settings: AppSettings) {
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
 
-        FieldLabel("Action")
-        ActionLine(panel.action, state.mode, settings)
+        FieldLabel(DECISION_LABEL)
+        ActionLine(panel.action, settings)
 
         panel.note?.let { Banner(it, if (panel.noteIsError) BannerKind.ERROR else BannerKind.INFO) }
-
-        if (settings.showDebugLine) {
-            Text(
-                text = debugLine(panel, state.memoryMb),
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
     }
 }
 
 @Composable
-private fun ActionLine(action: ActionOutcome?, mode: DetectMode, settings: AppSettings) {
+private fun ActionLine(action: ActionOutcome?, settings: AppSettings) {
     if (action == null) {
-        Text("No action yet.", style = MaterialTheme.typography.bodyLarge)
+        Text("No decision yet.", style = MaterialTheme.typography.bodyLarge)
         return
     }
     val colors = XAgentTheme.colors
-    val alert = action.source == ActionSource.REFLEX || action.name == ActionRules.STOP || action.name == settings.prompt.reflexAction
+    val failed = action.source == ActionSource.ERROR
+    val alert = failed || action.source == ActionSource.REFLEX || action.name == ActionRules.STOP || action.name == settings.prompt.reflexAction
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.item)) {
         Surface(
             color = if (alert) colors.alertBadge else colors.actionBadge,
@@ -455,33 +449,14 @@ private fun ActionLine(action: ActionOutcome?, mode: DetectMode, settings: AppSe
                 modifier = Modifier.padding(horizontal = Spacing.item, vertical = Spacing.small),
             )
         }
-        val source = when (action.source) {
-            ActionSource.REFLEX -> "reflex"
-            ActionSource.VLM -> "from the VLM answer"
-            ActionSource.FALLBACK -> "fallback"
-        }
-        val delivery = when {
-            action.sentToRobot -> "Sent to robot"
-            mode == DetectMode.FILE -> "Would run: ${action.name}"
-            else -> "Not sent"
-        }
-        Column {
-            Text(delivery, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-            Text(source, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        Text(
+            text = when (action.source) {
+                ActionSource.REFLEX -> "Reflex rule"
+                ActionSource.VLM -> "From the VLM answer"
+                ActionSource.ERROR -> "The VLM failed"
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
-}
-
-private fun debugLine(panel: PanelState, memoryMb: Int?): String {
-    val detector = panel.detectorTimes?.let { t ->
-        val fps = if (t.detectorMs > 0) String.format(Locale.US, "%.1f", 1000.0 / t.detectorMs) else "-"
-        "YOLO $fps FPS (${t.detectorMs} ms = pre ${t.preprocessMs} + model ${t.yoloMs} + decode ${t.decodeMs})"
-    } ?: "YOLO -"
-    val vlm = if (panel.vlmTotalMs != null) {
-        "VLM first token ${panel.vlmFirstTokenMs ?: "-"} ms, total ${panel.vlmTotalMs} ms"
-    } else {
-        "VLM -"
-    }
-    val memory = memoryMb?.let { "RAM $it MB" } ?: "RAM -"
-    return "$detector\n$vlm\n$memory"
 }

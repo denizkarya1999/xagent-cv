@@ -18,13 +18,11 @@ import com.deniz.xagentcv.data.AppSettings
 import com.deniz.xagentcv.data.SettingsStore
 import com.deniz.xagentcv.ml.ImportProgress
 import com.deniz.xagentcv.ml.MediaLoader
-import com.deniz.xagentcv.ml.MemoryLog
 import com.deniz.xagentcv.ml.ModelFiles
 import com.deniz.xagentcv.ml.ModelImporter
 import com.deniz.xagentcv.ml.ModelManager
 import com.deniz.xagentcv.ml.ModelState
 import com.deniz.xagentcv.ml.PipelineListener
-import com.deniz.xagentcv.ml.PipelineResult
 import com.deniz.xagentcv.ml.StageTimes
 import com.deniz.xagentcv.ml.ThermalMonitor
 import com.deniz.xagentcv.robot.RobotLink
@@ -65,21 +63,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _draft = MutableStateFlow(PromptDraft.from(settings.value.prompt))
     val draft: StateFlow<PromptDraft> = _draft.asStateFlow()
 
-    private val _promptTest = MutableStateFlow(PromptTestState())
-    val promptTest: StateFlow<PromptTestState> = _promptTest.asStateFlow()
-
     // ---- Live mode bookkeeping --------------------------------------------------------------
     private val liveGate = AtomicBoolean(false)
     private val forceVlm = AtomicBoolean(false)
     private val reflexTracker = ReflexTracker()
 
-    @Volatile private var latestLiveFrame: Bitmap? = null
     @Volatile private var lastLiveFrameAtMs = 0L
     @Volatile private var lastVlmLabels: Set<String>? = null
     @Volatile private var lastVlmAtMs = 0L
     @Volatile private var inForeground = true
 
-    /** The one pipeline job that may be running (Live frame, File run, or prompt test). Main thread only. */
+    /** The one pipeline job that may be running (Live frame or File run). Main thread only. */
     private var pipelineJob: Job? = null
     private var fileLoadJob: Job? = null
     private var modelJob: Job? = null
@@ -99,7 +93,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         modelJob = viewModelScope.launch {
             val s = settings.value
             modelManager.load(s.yoloThreads, s.vlmThreads)
-            readMemory()
         }
     }
 
@@ -117,17 +110,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private suspend fun readMemory() {
-        val snapshot = withContext(modelManager.inference) { MemoryLog.snapshot(app) }
-        _detect.update { it.copy(memoryMb = snapshot.totalPssMb) }
-    }
-
     // ---- Settings ---------------------------------------------------------------------------
 
     fun updateSettings(transform: (AppSettings) -> AppSettings) {
         val before = settings.value
         settingsStore.update(transform)
-        val after = settings.value
+        applyThreadChange(before, settings.value)
+    }
+
+    private fun applyThreadChange(before: AppSettings, after: AppSettings) {
         if (after.yoloThreads != before.yoloThreads) {
             viewModelScope.launch { modelManager.setYoloThreads(after.yoloThreads) }
         }
@@ -167,11 +158,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         settingsStore.resetToDefaults()
         val after = settings.value
         _draft.value = PromptDraft.from(after.prompt)
-        _promptTest.value = PromptTestState()
-        if (after.yoloThreads != before.yoloThreads) {
-            viewModelScope.launch { modelManager.setYoloThreads(after.yoloThreads) }
-        }
-        if (after.vlmThreads != before.vlmThreads && models.value is ModelState.Ready) loadModels()
+        applyThreadChange(before, after)
     }
 
     // ---- Lifecycle --------------------------------------------------------------------------
@@ -233,7 +220,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun onLiveFrame(frame: Bitmap, nowMs: Long) {
         if (!liveGate.compareAndSet(false, true)) return
         lastLiveFrameAtMs = nowMs
-        latestLiveFrame = frame
         var started = false
         val job = viewModelScope.launch {
             started = true
@@ -273,7 +259,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             override fun onDetections(detections: List<Detection>, sceneText: String, times: StageTimes) {
                 if (!job.isActive) return
                 _detect.update {
-                    it.copy(live = it.live.copy(detections = detections, frameAspect = aspect, sceneText = sceneText, detectorTimes = times, hasResult = true))
+                    it.copy(live = it.live.copy(detections = detections, frameAspect = aspect, sceneText = sceneText, hasResult = true))
                 }
             }
 
@@ -290,7 +276,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         try {
             val result = withContext(modelManager.inference) {
                 modelManager.pipeline?.run(
-                    frame, s.prompt, s.reflexThresholdPercent, reflexTracker, force,
+                    frame, s.prompt, REFLEX_PERCENT, reflexTracker, force,
                     wantVlm = { wantsAutoVlm(it, cooling) }, listener = listener, isCancelled = { !job.isActive },
                 )
             } ?: return
@@ -307,21 +293,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     live = old.copy(
                         reflexActive = result.reflexFired,
                         reflexNote = if (result.reflexFired) {
-                            "Reflex: one object fills ${result.largestBoxPercent}% of the frame (limit ${s.reflexThresholdPercent}%)." +
+                            "Reflex: one object fills ${result.largestBoxPercent}% of the frame (limit $REFLEX_PERCENT%)." +
                                 if (result.vlmRan) "" else " The VLM was skipped."
                         } else {
                             null
                         },
-                        action = if (action != null) ActionOutcome(action, result.actionSource!!, sentToRobot = true) else old.action,
+                        action = if (action != null) ActionOutcome(action, result.actionSource!!) else old.action,
                         vlmAnswer = if (result.vlmRan) result.vlmAnswer else old.vlmAnswer,
                         note = if (result.vlmRan || result.note != null) result.note else old.note.takeUnless { it == RUN_NOW_NOTE },
                         noteIsError = if (result.vlmRan || result.note != null) result.noteIsError else old.noteIsError,
-                        vlmFirstTokenMs = result.times.vlmFirstTokenMs ?: old.vlmFirstTokenMs,
-                        vlmTotalMs = result.times.vlmTotalMs ?: old.vlmTotalMs,
                     ),
                 )
             }
-            if (result.vlmRan) readMemory()
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
@@ -420,7 +403,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 override fun onDetections(detections: List<Detection>, sceneText: String, times: StageTimes) {
                     if (!job.isActive) return
                     _detect.update {
-                        it.copy(file = it.file.copy(detections = detections, sceneText = sceneText, detectorTimes = times, hasResult = true))
+                        it.copy(file = it.file.copy(detections = detections, sceneText = sceneText, hasResult = true))
                     }
                 }
 
@@ -437,28 +420,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val result = withContext(modelManager.inference) {
                     if (bitmap.isRecycled) null else modelManager.pipeline?.run(
-                        bitmap, s.prompt, s.reflexThresholdPercent, reflex = null, forceVlm = true,
+                        bitmap, s.prompt, REFLEX_PERCENT, reflex = null, forceVlm = true,
                         wantVlm = { true }, listener = listener, isCancelled = { !job.isActive },
                     )
                 } ?: return@launch
                 if (result.cancelled) return@launch
-                val action = result.action
-                // File mode does not drive the robot unless the user turned that setting on.
-                val send = action != null && s.sendFileActionsToRobot
-                if (send) sendToRobot(action)
+                // File mode only shows the decision. Live mode also passes it to RobotLink.onAction.
                 _detect.update {
                     it.copy(
                         file = it.file.copy(
-                            action = action?.let { name -> ActionOutcome(name, result.actionSource!!, sentToRobot = send) },
+                            action = result.action?.let { name -> ActionOutcome(name, result.actionSource!!) },
                             vlmAnswer = result.vlmAnswer,
                             note = result.note,
                             noteIsError = result.noteIsError,
-                            vlmFirstTokenMs = result.times.vlmFirstTokenMs,
-                            vlmTotalMs = result.times.vlmTotalMs,
                         ),
                     )
                 }
-                readMemory()
             } catch (e: CancellationException) {
                 _detect.update { state ->
                     if (state.file.action == null) {
@@ -491,88 +468,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // ---- Prompt test ------------------------------------------------------------------------
-
-    /** "Test on current image": runs the DRAFT prompt on the latest live frame or the opened file. Never drives the robot. */
-    fun testDraft() {
-        val current = _draft.value
-        val errors = current.errors()
-        if (errors.isNotEmpty()) {
-            _promptTest.value = PromptTestState(message = "Fix this first: ${errors.values.first()}", isError = true)
-            return
-        }
-        val config = current.toConfig()
-        val budget = budgetReport(config)
-        if (budget.level == PromptBudget.Level.BLOCK) {
-            _promptTest.value = PromptTestState(message = budget.message, isError = true)
-            return
-        }
-        val state = _detect.value
-        val fileBitmap = state.fileState.bitmap?.takeUnless { it.isRecycled }
-        val liveFrame = latestLiveFrame?.takeUnless { it.isRecycled }
-        val useFile = if (state.mode == DetectMode.FILE) fileBitmap != null else liveFrame == null && fileBitmap != null
-        val frame = if (useFile) fileBitmap else liveFrame
-        if (frame == null) {
-            _promptTest.value = PromptTestState(
-                message = "There is no image yet. Open Detect, then point the camera at something in Live mode " +
-                    "or choose a file in File mode, and come back.",
-                isError = true,
-            )
-            return
-        }
-        if (modelManager.pipeline == null) {
-            _promptTest.value = PromptTestState(message = "The models are not loaded, so the test cannot run.", isError = true)
-            return
-        }
-        val source = if (useFile) "the opened file${state.fileState.name?.let { " ($it)" } ?: ""}" else "the latest camera frame"
-        cancelPipeline()
-        pipelineJob = viewModelScope.launch {
-            val job = coroutineContext.job
-            _promptTest.value = PromptTestState(running = true, imageSource = source)
-            val listener = object : PipelineListener {
-                override fun onDetections(detections: List<Detection>, sceneText: String, times: StageTimes) {
-                    if (job.isActive) _promptTest.update { it.copy(sceneText = sceneText) }
-                }
-
-                override fun onVlmText(piece: String) {
-                    if (job.isActive) _promptTest.update { it.copy(answer = it.answer + piece) }
-                }
-            }
-            try {
-                val result: PipelineResult = withContext(modelManager.inference) {
-                    if (frame.isRecycled) null else modelManager.pipeline?.run(
-                        frame, config, settings.value.reflexThresholdPercent, reflex = null, forceVlm = true,
-                        wantVlm = { true }, listener = listener, isCancelled = { !job.isActive },
-                    )
-                } ?: run {
-                    _promptTest.value = PromptTestState(message = "The image is no longer available. Try again.", isError = true)
-                    return@launch
-                }
-                if (result.cancelled) return@launch
-                _promptTest.value = PromptTestState(
-                    running = false,
-                    message = result.note,
-                    isError = result.noteIsError,
-                    imageSource = source,
-                    sceneText = result.sceneText,
-                    answer = result.vlmAnswer,
-                    action = result.action,
-                    source = result.actionSource,
-                    vlmTotalMs = result.times.vlmTotalMs,
-                )
-            } catch (e: CancellationException) {
-                _promptTest.value = PromptTestState(message = "The test was stopped.", imageSource = source)
-                throw e
-            } catch (t: Throwable) {
-                Log.e(TAG, "Prompt test failed", t)
-                _promptTest.value = PromptTestState(
-                    message = if (t is OutOfMemoryError) "Not enough memory to run the test." else "The test failed: ${t.message ?: t.javaClass.simpleName}",
-                    isError = true,
-                )
-            }
-        }
-    }
-
     override fun onCleared() {
         thermal.stop()
         cancelPipeline()
@@ -587,5 +482,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         const val VLM_COOLDOWN_MS = 5000L
         private const val RECYCLE_DELAY_MS = 1500L
         private const val RUN_NOW_NOTE = "Running on the next frame."
+
+        /** One box larger than this share of the frame, on two frames in a row, triggers the reflex action. */
+        private const val REFLEX_PERCENT = ReflexTracker.DEFAULT_THRESHOLD_PERCENT
     }
 }

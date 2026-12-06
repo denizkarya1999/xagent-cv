@@ -21,7 +21,7 @@ class ActionRulesTest {
 
     @Test
     fun invalidNames() {
-        for (name in listOf("", "stop", "Turn_Left", "TURN LEFT", "TURN-LEFT", "_STOP", "STOP_", "TURN__LEFT", "2FAST", "STOP!", "STÖP", "A".repeat(33))) {
+        for (name in listOf("", "stop", "Turn_Left", "TURN LEFT", "TURN-LEFT", "_STOP", "STOP_", "TURN__LEFT", "2FAST", "STOP!", "STÖP", "A".repeat(33), "ERROR")) {
             assertNotNull(name, ActionRules.nameError(name, emptyList()))
         }
     }
@@ -74,23 +74,20 @@ class ActionRulesTest {
 
     @Test
     fun deletingTheReflexActionResetsItAndTellsTheUser() {
-        // STOP is both reflex and fallback by default. With STOP gone, the first action takes over.
+        // STOP is the reflex action by default. With STOP gone, the first action takes over.
         val after = draft.deleteAction(draft.actions.indexOfFirst { it.name == "STOP" })
         assertEquals(listOf("MOVE_FORWARD", "TURN_LEFT", "TURN_RIGHT"), after.actions.map { it.name })
         assertEquals("MOVE_FORWARD", after.reflexAction)
-        assertEquals("MOVE_FORWARD", after.fallbackAction)
-        assertEquals(2, after.notices.size)
+        assertEquals(1, after.notices.size)
         assertTrue(after.notices[0].contains("Reflex action STOP") && after.notices[0].contains("MOVE_FORWARD"))
-        assertTrue(after.notices[1].contains("Fallback action STOP"))
         assertTrue(after.errors().isEmpty())
     }
 
     @Test
     fun deletedReflexActionFallsBackToStopWhenStopExists() {
-        val custom = draft.copy(reflexAction = "TURN_LEFT", fallbackAction = "MOVE_FORWARD")
+        val custom = draft.copy(reflexAction = "TURN_LEFT")
         val after = custom.deleteAction(custom.actions.indexOfFirst { it.name == "TURN_LEFT" })
         assertEquals("STOP", after.reflexAction)
-        assertEquals("MOVE_FORWARD", after.fallbackAction)
         assertEquals(1, after.notices.size)
     }
 
@@ -98,7 +95,6 @@ class ActionRulesTest {
     fun deletingAnOrdinaryActionChangesNothingElse() {
         val after = draft.deleteAction(0)
         assertEquals("STOP", after.reflexAction)
-        assertEquals("STOP", after.fallbackAction)
         assertTrue(after.notices.isEmpty())
     }
 
@@ -115,7 +111,6 @@ class ActionRulesTest {
         val index = draft.actions.indexOfFirst { it.name == "STOP" }
         val after = draft.editAction(index, "HALT", "stop now")!!
         assertEquals("HALT", after.reflexAction)
-        assertEquals("HALT", after.fallbackAction)
         assertEquals("stop now", after.actions[index].description)
         assertNull("cannot rename to an existing name", draft.editAction(index, "TURN_LEFT", ""))
         assertNotNull("keeping the same name is fine", draft.editAction(index, "STOP", "changed"))

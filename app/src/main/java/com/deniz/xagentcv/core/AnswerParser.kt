@@ -7,16 +7,20 @@ package com.deniz.xagentcv.core
  *
  * Small models sometimes write a space or a hyphen instead of the underscore ("turn left"), so each
  * underscore in a name also accepts one space or hyphen.
+ *
+ * When the answer is empty or names no allowed action there is no action: the caller reports the
+ * standard error ([ActionRules.ERROR]).
  */
 object AnswerParser {
     enum class Outcome { MATCHED, EMPTY_ANSWER, NO_ACTION_FOUND }
 
-    data class Parsed(val action: String, val outcome: Outcome) {
-        val usedFallback: Boolean get() = outcome != Outcome.MATCHED
+    /** [action] is null unless [outcome] is [Outcome.MATCHED]. */
+    data class Parsed(val action: String?, val outcome: Outcome) {
+        val failed: Boolean get() = outcome != Outcome.MATCHED
     }
 
-    fun parse(answer: String, actionNames: List<String>, fallbackAction: String): Parsed {
-        if (answer.isBlank()) return Parsed(fallbackAction, Outcome.EMPTY_ANSWER)
+    fun parse(answer: String, actionNames: List<String>): Parsed {
+        if (answer.isBlank()) return Parsed(null, Outcome.EMPTY_ANSWER)
         var bestName: String? = null
         var bestStart = Int.MAX_VALUE
         for (name in actionNames) {
@@ -28,7 +32,7 @@ object AnswerParser {
                 bestName = name
             }
         }
-        return if (bestName != null) Parsed(bestName, Outcome.MATCHED) else Parsed(fallbackAction, Outcome.NO_ACTION_FOUND)
+        return if (bestName != null) Parsed(bestName, Outcome.MATCHED) else Parsed(null, Outcome.NO_ACTION_FOUND)
     }
 
     private fun isWordChar(c: Char): Boolean = c.isLetterOrDigit() || c == '_'

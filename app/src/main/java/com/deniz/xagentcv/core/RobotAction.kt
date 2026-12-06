@@ -6,6 +6,12 @@ data class RobotAction(val name: String, val description: String = "")
 /** Validation rules for the editable action list on the "Prompt and Actions" screen. */
 object ActionRules {
     const val STOP = "STOP"
+
+    /**
+     * The standard result when the VLM fails: it could not run, its answer was empty, or the answer
+     * named no allowed action. It is not an action the model can choose, so the name is reserved.
+     */
+    const val ERROR = "ERROR"
     const val MAX_NAME_LENGTH = 32
     const val MAX_DESCRIPTION_LENGTH = 80
 
@@ -29,6 +35,7 @@ object ActionRules {
     fun nameError(name: String, otherNames: Collection<String>): String? = when {
         name.isEmpty() -> "Enter a name."
         name.length > MAX_NAME_LENGTH -> "Use at most $MAX_NAME_LENGTH characters."
+        name == ERROR -> "$ERROR is reserved: it is the result when the VLM fails."
         !NAME_PATTERN.matches(name) -> "Use UPPER_SNAKE_CASE: capital letters, digits and single underscores, for example TURN_LEFT."
         otherNames.any { it.equals(name, ignoreCase = true) } -> "This name is already used."
         else -> null
@@ -51,31 +58,20 @@ object ActionRules {
         return null
     }
 
-    /** The action used when a chosen reflex or fallback action no longer exists: STOP if defined, else the first one. */
+    /** The action used when the chosen reflex action no longer exists: STOP if defined, else the first one. */
     fun safeDefault(actions: List<RobotAction>): String =
         actions.firstOrNull { it.name == STOP }?.name ?: actions.firstOrNull()?.name ?: STOP
 
-    data class Resolved(val reflexAction: String, val fallbackAction: String, val notices: List<String>)
+    data class Resolved(val reflexAction: String, val notices: List<String>)
 
     /**
-     * Makes sure the reflex and fallback actions still exist after the list changed (delete or rename).
-     * When one of them is gone it is reset with [safeDefault] and a notice for the user is returned.
+     * Makes sure the reflex action still exists after the list changed (delete or rename).
+     * When it is gone it is reset with [safeDefault] and a notice for the user is returned.
      */
-    fun resolveSpecialActions(actions: List<RobotAction>, reflexAction: String, fallbackAction: String): Resolved {
-        val names = actions.map { it.name }
+    fun resolveReflexAction(actions: List<RobotAction>, reflexAction: String): Resolved {
+        if (actions.any { it.name == reflexAction }) return Resolved(reflexAction, emptyList())
         val replacement = safeDefault(actions)
-        val notices = ArrayList<String>()
-        var reflex = reflexAction
-        var fallback = fallbackAction
-        if (reflex !in names) {
-            notices += "Reflex action $reflexAction no longer exists. It was reset to $replacement."
-            reflex = replacement
-        }
-        if (fallback !in names) {
-            notices += "Fallback action $fallbackAction no longer exists. It was reset to $replacement."
-            fallback = replacement
-        }
-        return Resolved(reflex, fallback, notices)
+        return Resolved(replacement, listOf("Reflex action $reflexAction no longer exists. It was reset to $replacement."))
     }
 
     fun moved(actions: List<RobotAction>, from: Int, to: Int): List<RobotAction> {

@@ -6,6 +6,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.deniz.xagentcv.core.ActionRules
 import com.deniz.xagentcv.core.BpeTokenizer
 import com.deniz.xagentcv.core.Detection
 import com.deniz.xagentcv.core.PromptConfig
@@ -18,7 +19,9 @@ import com.deniz.xagentcv.ml.ModelValidator
 import com.deniz.xagentcv.ml.PipelineListener
 import com.deniz.xagentcv.ml.SmolVlmEngine
 import com.deniz.xagentcv.ml.VisionPipeline
+import com.deniz.xagentcv.ml.VlmEngine
 import com.deniz.xagentcv.ml.VlmException
+import com.deniz.xagentcv.ml.VlmOutput
 import com.deniz.xagentcv.ml.VlmStop
 import com.deniz.xagentcv.ml.YoloDetector
 import java.io.File
@@ -354,9 +357,14 @@ class PipelineInstrumentedTest {
         assertFalse(result.reflexFired)
         assertTrue(result.sceneText.contains("bus ("))
         assertEquals(result.vlmAnswer, streamed.toString())
-        assertTrue(result.action in config.actionNames)
         assertNotNull(result.times.vlmFirstTokenMs)
-        if (result.actionSource == ActionSource.FALLBACK) assertNotNull(result.note)
+        if (result.actionSource == ActionSource.ERROR) {
+            assertEquals(ActionRules.ERROR, result.action)
+            assertNotNull(result.note)
+        } else {
+            assertEquals(ActionSource.VLM, result.actionSource)
+            assertTrue(result.action in config.actionNames)
+        }
     }
 
     @Test
@@ -413,5 +421,46 @@ class PipelineInstrumentedTest {
         assertTrue(promptTokens + 1 <= 512)
         assertNotNull(result.action)
         assertTrue(result.note?.contains("shortened") == true)
+    }
+
+    /** A stand-in VLM with a fixed answer (or a fixed failure), to test what the pipeline does with it. */
+    private class FixedVlm(private val answer: String?, private val failure: String? = null) : VlmEngine {
+        override val name = "fixed"
+        override fun promptTokens(text: String) = 100
+        override fun textTokens(text: String) = 25
+        override fun generate(image: Bitmap, text: String, maxNewTokens: Int, onText: (String) -> Unit, shouldStop: () -> Boolean): VlmOutput {
+            if (failure != null) throw VlmException(failure)
+            onText(answer!!)
+            return VlmOutput(answer, 100, 4, 1, 2, 3, VlmStop.END_OF_ANSWER)
+        }
+        override fun close() = Unit
+    }
+
+    @Test
+    fun d5_pipeline_vlmFailureGivesTheStandardError() {
+        val bitmap = image("bus.jpg")
+        val yolo = pipeline().yolo
+        fun run(vlm: VlmEngine) =
+            VisionPipeline(yolo, vlm).run(bitmap, PromptConfig(), 25, reflex = null, forceVlm = true, wantVlm = { true }, listener = quiet, isCancelled = { false })
+
+        val ok = run(FixedVlm(" turn left"))
+        assertEquals("TURN_LEFT", ok.action)
+        assertEquals(ActionSource.VLM, ok.actionSource)
+        assertFalse(ok.noteIsError)
+
+        val cases = mapOf(
+            "empty answer" to FixedVlm("  "),
+            "no allowed action" to FixedVlm(" I see a bus on the street."),
+            "VLM could not run" to FixedVlm(null, failure = "The model file is damaged."),
+        )
+        for ((what, vlm) in cases) {
+            val result = run(vlm)
+            Log.i(TAG, "PIPELINE error ($what): action ${result.action} (${result.actionSource}), note ${result.note}")
+            assertEquals(what, ActionRules.ERROR, result.action)
+            assertEquals(what, ActionSource.ERROR, result.actionSource)
+            assertTrue(what, result.noteIsError)
+            assertTrue(what, result.note!!.startsWith(VisionPipeline.VLM_ERROR))
+            assertFalse(what, result.cancelled)
+        }
     }
 }

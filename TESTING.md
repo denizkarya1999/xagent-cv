@@ -11,14 +11,42 @@ Where something was not checked, it says so.
 | --- | --- | --- |
 | Notebook, all cells | Linux desktop, Python 3.12, CPU | Ran top to bottom, 0 cell errors. Not run inside Colab itself (see below). |
 | `assembleDebug`, `assembleRelease` (R8), `lint` | Linux desktop | Pass. Lint: 0 errors, 5 warnings (explained below). |
-| Unit tests | JVM | 129 of 129 pass. |
-| Tests with the real models | **Pixel 8a** | 17 of 17 pass. |
-| Tests with the real models | Emulator (x86_64) | 17 of 17 pass. |
-| Signed release APK starts and loads the models | **Pixel 8a** | Pass. No crash, no link error. |
+| Unit tests | JVM | 129 of 129 pass (final code). |
+| Tests with the real models | **Pixel 8a** | 18 of 18 pass (final code). |
+| Tests with the real models | Emulator (x86_64) | 17 of 17 pass (first version only). |
+| Signed release APK starts and loads the models | **Pixel 8a** | Pass (final APK). No crash, no link error. |
 | Thread count 2, 3, 4 | **Pixel 8a** | 4 is fastest for both models. Default stays 4. |
+| Live mode with the real camera | **Pixel 8a** | Runs: camera, detection every second, VLM, decisions. Read from the log, not from the screen (see below). |
 | Thermal status override | **Pixel 8a** (log) and emulator (screen) | Pass. |
-| Screens, camera, file picker, themes, font size | Emulator | Pass. |
-| Screens and Live camera on the phone itself | Pixel 8a | **Not checked.** The phone's screen was locked during testing. |
+| Screens, file picker, themes, font size | Emulator | Pass (first version only). |
+| The screens of the final version, looked at on a display | | **Not checked.** See "Versions tested". |
+
+## Versions tested
+
+The app changed after the first test round. This is what each version was tested with.
+
+**First version** (commit `5f41a7d`): everything in this file, on the emulator and on the phone.
+
+**Changes after that:**
+
+- `MainActivity` is `singleTask` (fixes the double model load, see the bug table).
+- Removed: the reflex limit slider (the limit is fixed at 25%), the debug line, "Send actions
+  to robot from file mode", "Test on current image", and two lines on the About screen.
+- The configurable fallback action is gone. When the VLM fails, the decision is the standard
+  `ERROR`. `ERROR` is a reserved name and cannot be used for an action.
+- The result panel is labelled "CNN-Based Detector (YOLOv26n)", "VLM-Based Decision Making
+  (SmolVLM2-256M)" and "Decision Output".
+- Settings keeps the two thread counts.
+
+**Final version, checked again:** unit tests (129), lint, debug and release builds, all 18
+tests with the real models on the Pixel 8a, install of the final signed APK on the phone and
+loading of both models there. The texts in the built APK were searched: the new labels are in
+it, the removed ones are not.
+
+**Final version, not checked again:** the emulator checks (the emulator was not used any
+more), the thread comparison, the `RuntimeSmokeTest` runs and the Live mode timing. The model
+files, both runtimes and the detector and VLM code did not change. No one looked at the
+changed screens on a display: the phone was locked again when the final build was installed.
 
 ## Test devices
 
@@ -51,8 +79,9 @@ speed of a phone and are listed separately.
 - Thermal status was 0 (none) for every run. Battery temperature went from 27.4 to 30.2 °C.
   Battery 35%, charging over USB.
 - Model files: `yolo.pt` 9,839,315 bytes, `smolvlm.pte` 348,382,080 bytes.
-- Not measured: times inside the app with the screen on (Live mode), frame rate of the camera
-  preview, battery drain, and behaviour during long runs.
+- Times inside the app with the screen on are in "Live mode on the phone's screen" below.
+- Not measured: frame rate of the camera preview, battery drain, and behaviour during long
+  runs.
 
 ### Thread count
 
@@ -98,14 +127,41 @@ The first YOLO call after loading is slower (model 475 to 501 ms).
 | Process memory after loading both models | 679 MB total PSS (625 MB native) | release app, `XAgentMemory` log |
 | Same, `dumpsys meminfo` a few seconds later | 696 MB total PSS, 821 MB RSS | release app |
 | Free device memory before / after loading | 2981 MB / 2399 MB | release app |
+| Process memory after loading, app on screen, camera starting | 772 MB total PSS | release app, Live mode |
+| Process memory after about 30 s of Live mode with one VLM run | 906 MB total PSS, 1036 MB RSS | release app, `dumpsys meminfo` |
 | Process memory after running both models and decoding a 64 MP photo | 915 to 920 MB total PSS | test process (debug build) |
 
-The target of "near 2 GB or less" holds with a wide margin in these runs. Memory after a VLM
-run inside the release app was not measured (it needs the app on screen).
+The target of "near 2 GB or less" holds with a wide margin in these runs. The final APK loaded
+with 680 MB total PSS (625 MB native), the same as before the changes.
+
+### Live mode on the phone's screen
+
+The phone's owner unlocked it for a few minutes. The app was on screen in Live mode with the
+real camera (release build with the `singleTask` fix, before the user interface changes).
+Android put the app in the `top-app` CPU set, which includes the fastest core. Thermal status
+0, battery 32.8 °C. Everything below was read from logcat and `dumpsys`. The screen content
+was not looked at.
+
+| What | Result |
+| --- | --- |
+| Camera | Bound: analysis 640 x 480, preview 1600 x 1200. Unbound when the Detect tab was left. |
+| YOLO per frame, 27 frames in 30 s, one per second | 192 to 260 ms, median 206 ms |
+| VLM first token / whole answer (159 prompt tokens, 12 new) | 1649 ms / 2299 ms |
+| Two more VLM runs (173 and 210 prompt tokens, 12 new) | 1795 ms / 2237 ms and 1946 ms / 2596 ms. These ran while the double-load bug was active (see the bug table). |
+| Decisions | `onAction(MOVE_FORWARD)` and `onAction(TURN_LEFT)` in the `XAgentRobot` log |
+| Screen stays on in Live mode | One window with `KEEP_SCREEN_ON` |
+| Second start by intent | Delivered to the running activity. One activity instance, one model load. |
+| Crashes | None |
+
+YOLO is slower here than in the test (206 ms against 166 ms) although the fastest core is
+available. In Live mode the camera, the preview and the user interface run at the same time,
+and the phone was warmer.
 
 ### Tests with the real models (`PipelineInstrumentedTest`)
 
-17 of 17 pass on the Pixel 8a (30 seconds for the whole class).
+18 of 18 pass on the Pixel 8a with the final code. The first version had 17 tests and all 17
+passed (30 seconds for the whole class). The values in the last column are from that first
+run.
 
 | Test | What it proves | From the phone's log |
 | --- | --- | --- |
@@ -126,6 +182,7 @@ run inside the release app was not measured (it needs the app on screen).
 | `d2_pipeline_reflexFiresOnTheSecondFrameAndSkipsTheVlm` | Reflex rule | largest box 47%, action `STOP` (reflex), VLM not run |
 | `d3_pipeline_cancelledRunReturnsNoAction` | A cancelled run sends no action | pass |
 | `d4_pipeline_sceneTextIsShortenedWhenThePromptIsNearlyFull` | Detector text is shortened to fit | prompt 478 tokens, note shown |
+| `d5_pipeline_vlmFailureGivesTheStandardError` (new) | With a stand-in VLM: a good answer gives its action; an empty answer, an answer with no allowed action and a VLM that cannot run all give `ERROR` with a note that starts with "VLM error:" | pass |
 
 The VLM answer on the phone starts with the same words as the answer from the ExecuTorch
 Python runtime in the notebook ("In the image, there is a large blue and white bus parked on
@@ -152,27 +209,35 @@ the exact wording depends on the image resize filter.
   logcat (R8 build).
 - `adb shell cmd thermalservice override-status 3`: the app logged `Thermal status 3 (severe)`.
   After `adb shell cmd thermalservice reset` it logged `Thermal status 0 (none)`. The override
-  was removed again.
-- The APK was copied to `/sdcard/Apps/Install xAgent.apk`: 72,703,219 bytes, SHA-256 on the
-  phone equal to the local file.
+  was removed again. (First version and the `singleTask` build.)
+- The final APK was installed the same way: Success, both models loaded (680 MB total PSS),
+  one activity instance, no crash. This start was behind the lock screen.
+- The final APK was copied to `/sdcard/Apps/Install xAgent.apk`: 72,703,251 bytes, SHA-256 on
+  the phone equal to the local file.
 
 ### Not checked on the Pixel 8a
 
-The phone was locked, and it was not unlocked by the test tooling. So these were **not**
-checked on the real phone (they were checked on the emulator, see the next section):
+The test tooling never unlocked the phone and never looked at its screen. So these were
+**not** checked on the real phone (most were checked on the emulator with the first version,
+see the next section):
 
-- Live mode with the real camera: preview, box overlay alignment, portrait and landscape,
-  the red reflex state, the permission dialog.
-- File mode through the system file picker, the video slider.
+- What Live mode looks like: preview, box overlay alignment, portrait and landscape, the red
+  reflex state. The camera permission was granted with `adb`, so the permission dialog was not
+  seen either.
+- File mode through the system file picker, the video slider. (Decoding of images and videos
+  and the whole pipeline on files are covered by the tests above.)
 - Prompt and Actions, About, dark theme, large font on the phone's own screen.
 - The "Cooling down" banner on screen (only the log line was checked on the phone).
-- Times and memory inside the app with the screen on.
+- Live mode timing with the final APK.
 - Installing by tapping the APK in a file manager ("Install unknown apps" prompt).
 
 ## Emulator results
 
 Checked by driving the app with `adb` and reading screenshots and logs. Debug build, then the
 R8 release build (same results, no crash, no link error).
+
+These checks were made with the **first version** and were not repeated after the later
+changes. Rows marked "(removed later)" describe features the final app no longer has.
 
 | Check | Result |
 | --- | --- |
@@ -187,11 +252,11 @@ R8 release build (same results, no crash, no link error).
 | Live mode with the emulated camera, portrait and landscape | Pass |
 | Camera is released in File mode and when the app goes to the background | Pass |
 | A running VLM job is cancelled when switching Live to File and File to Live | Pass |
-| Prompt and Actions: delete `STOP`, reflex and fallback fall back to `MOVE_FORWARD` with a notice | Pass |
+| Prompt and Actions: delete `STOP`, the reflex action falls back to `MOVE_FORWARD` with a notice (the fallback action too; removed later) | Pass |
 | Prompt and Actions: settings survive an app restart | Pass |
 | Token budget: OK at 184 tokens, warning at 438, save blocked at 528 | Pass |
 | Reset to defaults | Pass |
-| Test on current image: shows the action, does not call the robot | Pass |
+| Test on current image: shows the action, does not call the robot (removed later) | Pass |
 | About screen contents | Pass |
 | Dark theme | Pass |
 | Largest font (2.0) and largest display size | Pass, after two fixes (see below) |
@@ -201,7 +266,7 @@ R8 release build (same results, no crash, no link error).
 
 Not checked on the emulator either: the red reflex state in Live mode, overlay alignment on
 real moving objects, real physical rotation, and the "Send actions to robot from file mode"
-switch with its debug line.
+switch with its debug line (both removed later).
 
 Emulator numbers, for completeness only (x86_64 desktop CPU, **not** phone numbers): memory
 after loading 790 to 836 MB PSS, after a VLM run 910 to 921 MB; YOLO median 108 to 116 ms in
@@ -213,8 +278,8 @@ the test.
 
 | Class | Tests | Covers |
 | --- | --- | --- |
-| `ActionRulesTest` | 16 | action name rules, add, rename, delete, reorder, reflex and fallback reset |
-| `AnswerParserTest` | 11 | first allowed action in the answer, fallback |
+| `ActionRulesTest` | 16 | action name rules (also the reserved name `ERROR`), add, rename, delete, reorder, reflex action reset |
+| `AnswerParserTest` | 11 | first allowed action in the answer; an empty answer and an answer with no allowed action count as failed |
 | `BpeTokenizerTest` | 10 | 23 reference vectors from the Hugging Face tokenizer, special tokens, Unicode |
 | `ContrastTest` | 6 | the official brand color values; WCAG AA contrast of the text pairs in both themes and on the overlay (4.5:1), lines and icons (3:1) |
 | `LetterboxTest` | 9 | letterbox scale and padding, mapping boxes back |
@@ -240,8 +305,9 @@ Lint: 0 errors, 5 warnings. None is hidden with a baseline.
 | `AndroidGradlePluginVersion` | Gradle 9.9.3 exists. The project stays on 9.6.0, the version it was tested with. |
 | `NewerVersionAvailable` | fbjni 0.8.1 exists. 0.7.0 is pinned on purpose: it is what ExecuTorch 1.5.1 is built against. |
 
-Release APK (`Install xAgent.apk`): 72,703,219 bytes, signed with APK Signature Scheme v2,
-`lib/arm64-v8a` only, no model files inside, zip-aligned for 16 KB.
+Release APK (`Install xAgent.apk`, final): 72,703,251 bytes, signed with APK Signature Scheme
+v2, `lib/arm64-v8a` only, no model files inside, zip-aligned for 16 KB. SHA-256:
+`1e051adccae69ce1ff4bced7996f8b12b0a390bc32ec38c2476cec037d533810`.
 
 ## Notebook
 
@@ -287,6 +353,7 @@ What the run showed:
 | Lint errors: CameraX target rotation (`WrongConstant`, 4 places) | `lint` | Fixed. |
 | Free-space check for the import used a value that can be too optimistic | `lint` | `StorageManager.getAllocatableBytes`. |
 | The adb help text showed a fixed `/sdcard` path | `lint` | Path comes from the system. |
+| Both models were loaded twice (1381 MB instead of about 700 MB) when the app was started by an intent while it was already open: Android made a second `MainActivity`, and with it a second view model and a second copy of the models | Memory reading on the Pixel 8a | `android:launchMode="singleTask"`. Checked on the phone: the second start is delivered to the running activity, one instance, one load. |
 
 ## Known warnings and limits
 
@@ -304,9 +371,11 @@ What the run showed:
 ## Not verified
 
 - Everything in "Not checked on the Pixel 8a" above.
+- The screens of the final version on any display (see "Versions tested").
 - The notebook inside Google Colab, including the Google Drive cells.
 - Other phones, other Android versions, a real 16 KB device.
-- A real robot. `RobotLink.onAction` was only checked through its log line and counter.
+- A real robot or other receiver. `RobotLink.onAction` was only checked through its log line
+  and counter.
 - Long runs: heat, battery, memory over time.
 
 ## How to repeat

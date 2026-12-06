@@ -12,7 +12,6 @@ data class PromptDraft(
     val maxTokensText: String,
     val actions: List<RobotAction>,
     val reflexAction: String,
-    val fallbackAction: String,
     /** Messages for the user caused by an edit, for example a reset reflex action. */
     val notices: List<String> = emptyList(),
 ) {
@@ -23,7 +22,6 @@ data class PromptDraft(
         maxAnswerTokens = maxTokensText.trim().toIntOrNull() ?: -1,
         actions = actions,
         reflexAction = reflexAction,
-        fallbackAction = fallbackAction,
     )
 
     fun errors(): Map<String, String> = PromptBuilder.validate(toConfig())
@@ -39,7 +37,7 @@ data class PromptDraft(
         return copy(actions = actions + RobotAction(name, description.trim()))
     }
 
-    /** Changes an action. A renamed reflex or fallback action keeps its role under the new name. */
+    /** Changes an action. A renamed reflex action keeps its role under the new name. */
     fun editAction(index: Int, name: String, description: String): PromptDraft? {
         val old = actions.getOrNull(index) ?: return null
         val others = actions.filterIndexed { i, _ -> i != index }.map { it.name }
@@ -48,24 +46,22 @@ data class PromptDraft(
         return copy(
             actions = actions.toMutableList().apply { set(index, RobotAction(name, description.trim())) },
             reflexAction = if (reflexAction == old.name) name else reflexAction,
-            fallbackAction = if (fallbackAction == old.name) name else fallbackAction,
         )
     }
 
     /**
      * Deletes an action. The last remaining action cannot be deleted. When the deleted action was the
-     * reflex or fallback action, that role is reset (STOP if it exists, otherwise the first action)
-     * and a notice is added so the user is told.
+     * reflex action, that role is reset (STOP if it exists, otherwise the first action) and a notice
+     * is added so the user is told.
      */
     fun deleteAction(index: Int): PromptDraft {
         if (index !in actions.indices) return this
         if (actions.size <= 1) return copy(notices = notices + "Keep at least one action.")
         val remaining = actions.filterIndexed { i, _ -> i != index }
-        val resolved = ActionRules.resolveSpecialActions(remaining, reflexAction, fallbackAction)
+        val resolved = ActionRules.resolveReflexAction(remaining, reflexAction)
         return copy(
             actions = remaining,
             reflexAction = resolved.reflexAction,
-            fallbackAction = resolved.fallbackAction,
             notices = notices + resolved.notices,
         )
     }
@@ -80,7 +76,6 @@ data class PromptDraft(
             maxTokensText = config.maxAnswerTokens.toString(),
             actions = config.actions,
             reflexAction = config.reflexAction,
-            fallbackAction = config.fallbackAction,
         )
     }
 }

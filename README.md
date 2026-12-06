@@ -2,10 +2,10 @@
 
 An on-device robot-vision agent for Android, built for the Google Pixel 8a.
 
-A fast detector (YOLO26n) finds the objects in the camera frame. A small vision-language model
-(SmolVLM2-256M) then looks at the image and the detector text and picks one action for a robot,
-such as `MOVE_FORWARD` or `STOP`. Both models run on the phone. The app has no internet
-permission, so no image leaves the device.
+A fast CNN-based detector (YOLO26n) finds the objects in the camera frame. A small
+vision-language model (SmolVLM2-256M) then looks at the image and the detector text and makes
+one decision from a list you define, such as `MOVE_FORWARD` or `STOP`. Both models run on the
+phone. The app has no internet permission, so no image leaves the device.
 
 The app works on a live camera feed and on local files (photos and MP4 videos).
 
@@ -13,9 +13,9 @@ The app works on a live camera feed and on local files (photos and MP4 videos).
 
 Taken on the Android emulator (Pixel 8a profile, Android 17), not on the phone.
 
-| Live | Prompt and Actions | Final prompt | About (dark) | Models missing |
-| --- | --- | --- | --- | --- |
-| ![Live mode](docs/screenshots/live.png) | ![Prompt and Actions](docs/screenshots/prompt.png) | ![Final prompt and token budget](docs/screenshots/final_prompt.png) | ![About, dark theme](docs/screenshots/about_dark.png) | ![Models not found](docs/screenshots/models_missing.png) |
+| Prompt and Actions | Final prompt and token budget | Models missing |
+| --- | --- | --- |
+| ![Prompt and Actions](docs/screenshots/prompt.png) | ![Final prompt and token budget](docs/screenshots/final_prompt.png) | ![Models not found](docs/screenshots/models_missing.png) |
 
 ## Features
 
@@ -26,18 +26,22 @@ Taken on the Android emulator (Pixel 8a profile, Android 17), not on the phone.
   picker. No storage permission is needed, and File mode works when the camera permission is
   denied. Videos get a frame slider (one step per second). Large photos (64 MP) are decoded
   scaled down, never at full size. EXIF rotation is applied.
-- **One pipeline for both modes.** Bitmap in; detections, scene text, VLM answer and parsed
-  action out. Scene text looks like `person (92%) left, near`.
+- **One pipeline for both modes.** Bitmap in; detections, scene text, VLM answer and decision
+  out. Scene text looks like `person (92%) left, near`. The result panel shows three parts:
+  "CNN-Based Detector (YOLOv26n)", "VLM-Based Decision Making (SmolVLM2-256M)" and
+  "Decision Output".
 - **Reflex rule.** When one box covers more than 25% of the frame on two frames in a row, the
-  reflex action is used at once and the VLM is skipped. The limit is a setting.
+  reflex action is used at once and the VLM is skipped.
+- **Standard error.** If the VLM fails (it cannot run, its answer is empty, or the answer names
+  no allowed action), the decision is the fixed `ERROR`, shown with the reason.
 - **Prompt and Actions.** Edit the instruction, the reasoning mode (Off or Short), the answer
-  length and the action list (add, edit, delete, reorder). Choose the reflex and fallback
-  actions. A live preview shows the exact final prompt and its token count, warns when it may
-  overflow the 512-token context, and blocks saving when it clearly does not fit.
-  **Test on current image** runs the prompt without sending anything to the robot.
-- **Robot hook.** In Live mode every parsed action is passed to `RobotLink.onAction(action)`.
-  File mode only shows `Would run: ACTION` unless you turn on
-  "Send actions to robot from file mode".
+  length and the action list (add, edit, delete, reorder). Choose the reflex action. A live
+  preview shows the exact final prompt and its token count, warns when it may overflow the
+  512-token context, and blocks saving when it clearly does not fit.
+- **Settings.** CPU threads for each model (2, 3 or 4). The default, 4, was the fastest on the
+  Pixel 8a.
+- **Decision hook.** In Live mode every decision is passed to `RobotLink.onAction(action)`,
+  including `ERROR`. File mode only shows the decision.
 - **Heat aware.** When the phone reports thermal status MODERATE or worse, detection drops to
   every 2 seconds, automatic VLM runs pause and the app shows "Cooling down".
 - **Maize and blue Material 3 theme**, light and dark (follows the system), edge to edge, with a
@@ -51,8 +55,8 @@ frame (camera or file)
   -> scene text   "bus (90%) center, near; person (85%) left, near"
   -> reflex rule  large box on 2 frames in a row -> reflex action, VLM skipped
   -> SmolVLM2     ExecuTorch, 512x512 image (64 image tokens) + prompt, greedy decoding
-  -> parser       first allowed action name in the answer, else the fallback action
-  -> RobotLink.onAction(action)   (Live mode)
+  -> parser       first allowed action name in the answer, else the standard ERROR
+  -> Decision Output, and RobotLink.onAction(action) in Live mode
 ```
 
 The detector and the VLM share one inference thread, so they never run at the same time, and
@@ -90,19 +94,27 @@ Measured on a real Pixel 8a (Tensor G3, Android 17) on December 6, 2026, with 4 
 each model. Details, conditions and the 2, 3 and 4 thread comparison are in
 [TESTING.md](TESTING.md).
 
+**In the app, Live mode, screen on** (release build, real camera, three VLM runs):
+
 | What | Measured |
 | --- | --- |
-| YOLO26n, one frame (preprocess + model + decode and NMS), median of 10 | 166 to 168 ms |
+| YOLO26n per frame, one frame per second | 192 to 260 ms, median 206 ms (27 frames) |
+| SmolVLM2 first token (159 to 210 prompt tokens) | 1.6 to 1.9 s |
+| SmolVLM2 whole answer (12 tokens) | 2.2 to 2.6 s |
+| App memory after loading both models | 680 MB (PSS), 772 MB on screen with the camera |
+| App memory after 30 s of Live mode with one VLM run | 906 MB (PSS) |
+
+**In the automated tests** (models called back to back, screen off):
+
+| What | Measured |
+| --- | --- |
+| YOLO26n, one frame (preprocess + model + decode and NMS), median of 10 | 166 to 172 ms |
 | SmolVLM2 image encoder | 1.3 to 1.7 s |
 | SmolVLM2 first token (81-token prompt) | 1.5 to 1.9 s |
 | SmolVLM2 each further token | about 39 ms |
-| Whole pipeline on one photo, default prompt, one-action answer | 2.0 to 2.3 s |
-| App memory after loading both models | 679 MB (PSS) |
-| Thread count | 4 is fastest (2: 266 ms, 3: 194 ms, 4: 168 ms for YOLO) |
+| Thread count | 4 is fastest (YOLO: 266 ms with 2, 194 ms with 3, 168 ms with 4) |
 
-These times come from the automated tests, with the screen off. In that state Android does
-not give the process the phone's fastest core, so times in the app on screen may differ. Times
-in Live mode on screen were not measured.
+Not measured: battery use, heat over long runs, and the camera preview frame rate.
 
 ## Setup
 
@@ -172,17 +184,17 @@ signed with the debug key so that it still installs.
 
 For an x86_64 emulator add `-PemulatorAbi` (the delivered APK is built without it).
 
-## Connecting a robot
+## Connecting a robot or another system
 
-All actions leave the app through one function, in
+All decisions leave the app through one function, in
 `app/src/main/java/com/deniz/xagentcv/robot/RobotLink.kt`:
 
 ```kotlin
 RobotLink.handler = { action -> /* send "MOVE_FORWARD", "STOP", ... to your robot */ }
 ```
 
-It is called on a background thread. Until you set a handler, actions are only logged
-(`adb logcat -s XAgentRobot`).
+It is called on a background thread, in Live mode only. When the VLM fails the value is
+`ERROR`. Until you set a handler, decisions are only logged (`adb logcat -s XAgentRobot`).
 
 ## Logs
 
@@ -191,7 +203,7 @@ It is called on a background thread. Until you set a handler, actions are only l
 | `XAgentPerf` | stage times per run: preprocess, YOLO, decode + NMS, VLM first token, VLM total |
 | `XAgentMemory` | process memory (PSS, native heap) before and after loading the models |
 | `XAgentModels` | which folder the models were loaded from, and load times |
-| `XAgentRobot` | every action passed to `onAction` |
+| `XAgentRobot` | every decision passed to `onAction` |
 
 ## Known limits
 
