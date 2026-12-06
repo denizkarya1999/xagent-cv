@@ -94,15 +94,15 @@ Measured on a real Pixel 8a (Tensor G3, Android 17) on December 6, 2026, with 4 
 each model. Details, conditions and the 2, 3 and 4 thread comparison are in
 [TESTING.md](TESTING.md).
 
-**In the app, Live mode, screen on** (release build, real camera, three VLM runs):
+**In the app, Live mode, screen on** (release build, real camera):
 
 | What | Measured |
 | --- | --- |
-| YOLO26n per frame, one frame per second | 192 to 260 ms, median 206 ms (27 frames) |
-| SmolVLM2 first token (159 to 210 prompt tokens) | 1.6 to 1.9 s |
-| SmolVLM2 whole answer (12 tokens) | 2.2 to 2.6 s |
+| YOLO26n per frame, one frame per second | 192 to 260 ms, median 208 ms (35 frames) |
+| SmolVLM2 first token (159 to 210 prompt tokens), 5 runs | 1.6 to 1.9 s in 4 runs, 2.6 s in one |
+| SmolVLM2 whole answer (12 tokens), 5 runs | 2.1 to 2.6 s in 4 runs, 3.3 s in one |
 | App memory after loading both models | 680 MB (PSS), 772 MB on screen with the camera |
-| App memory after 30 s of Live mode with one VLM run | 906 MB (PSS) |
+| App memory in Live mode after VLM runs | 906 to 948 MB (PSS) |
 
 **In the automated tests** (models called back to back, screen off):
 

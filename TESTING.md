@@ -19,7 +19,7 @@ Where something was not checked, it says so.
 | Live mode with the real camera | **Pixel 8a** | Runs: camera, detection every second, VLM, decisions. Read from the log, not from the screen (see below). |
 | Thermal status override | **Pixel 8a** (log) and emulator (screen) | Pass. |
 | Screens, file picker, themes, font size | Emulator | Pass (first version only). |
-| The screens of the final version, looked at on a display | | **Not checked.** See "Versions tested". |
+| The final version on the phone's screen | **Pixel 8a** | New labels, reflex decision and Live timing read from the screen text and the log. No picture of the screen was looked at. |
 
 ## Versions tested
 
@@ -43,10 +43,13 @@ tests with the real models on the Pixel 8a, install of the final signed APK on t
 loading of both models there. The texts in the built APK were searched: the new labels are in
 it, the removed ones are not.
 
+Later the phone was unlocked with the final APK on screen. The texts on the screen were read
+with `uiautomator` and the timing from the log (see "Live mode on the phone's screen").
+
 **Final version, not checked again:** the emulator checks (the emulator was not used any
-more), the thread comparison, the `RuntimeSmokeTest` runs and the Live mode timing. The model
-files, both runtimes and the detector and VLM code did not change. No one looked at the
-changed screens on a display: the phone was locked again when the final build was installed.
+more), the thread comparison and the `RuntimeSmokeTest` runs. The model files, both runtimes
+and the detector and VLM code did not change. No screenshot of the changed screens was looked
+at, so their layout and colors are not checked.
 
 ## Test devices
 
@@ -157,6 +160,20 @@ YOLO is slower here than in the test (206 ms against 166 ms) although the fastes
 available. In Live mode the camera, the preview and the user interface run at the same time,
 and the phone was warmer.
 
+**Final APK.** Later the owner used the final APK in Live mode. Read from the screen text
+(`uiautomator`) and the log, thermal status 0, battery 29.7 °C:
+
+| What | Result |
+| --- | --- |
+| Result panel texts on the screen | "CNN-Based Detector (YOLOv26n)", "VLM-Based Decision Making (SmolVLM2-256M)", "Decision Output", decision `STOP` with "Reflex rule" |
+| Reflex rule with the real camera | "Reflex: one object fills 98% of the frame (limit 25%). The VLM was skipped." `onAction(STOP)` once a second, 4 times |
+| YOLO per frame, 8 frames (4 reflex, 4 detector only) | 208 to 260 ms |
+| VLM first token / whole answer, 2 runs (164 and 159 prompt tokens, 12 new) | 1708 ms / 2149 ms and 2555 ms / 3267 ms |
+| YOLO on the two frames that also ran the VLM | 469 ms (first frame after unlocking) and 367 ms |
+| Process memory after these runs | 948 MB total PSS, 1079 MB RSS |
+| Prompt and Actions screen | Instruction, Answer and Actions cards present (text read from the screen) |
+| Crashes | None |
+
 ### Tests with the real models (`PipelineInstrumentedTest`)
 
 18 of 18 pass on the Pixel 8a with the final code. The first version had 17 tests and all 17
@@ -222,13 +239,13 @@ The test tooling never unlocked the phone and never looked at its screen. So the
 see the next section):
 
 - What Live mode looks like: preview, box overlay alignment, portrait and landscape, the red
-  reflex state. The camera permission was granted with `adb`, so the permission dialog was not
-  seen either.
+  color of the reflex state (the reflex decision itself was seen in the screen text). The
+  camera permission was granted with `adb`, so the permission dialog was not seen either.
 - File mode through the system file picker, the video slider. (Decoding of images and videos
   and the whole pipeline on files are covered by the tests above.)
 - Prompt and Actions, About, dark theme, large font on the phone's own screen.
 - The "Cooling down" banner on screen (only the log line was checked on the phone).
-- Live mode timing with the final APK.
+- A longer Live mode timing run with the final APK (only 10 frames and 2 VLM runs were seen).
 - Installing by tapping the APK in a file manager ("Install unknown apps" prompt).
 
 ## Emulator results
@@ -371,7 +388,7 @@ What the run showed:
 ## Not verified
 
 - Everything in "Not checked on the Pixel 8a" above.
-- The screens of the final version on any display (see "Versions tested").
+- The layout and colors of the final version's screens (see "Versions tested").
 - The notebook inside Google Colab, including the Google Drive cells.
 - Other phones, other Android versions, a real 16 KB device.
 - A real robot or other receiver. `RobotLink.onAction` was only checked through its log line
