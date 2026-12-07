@@ -99,6 +99,9 @@ models. On the phone's screen, read with `adb`:
 | Live mode at 25%, same scene | Reflex on 8 of 8 frames: "Reflex: one object fills 53% of the frame (limit 25%). The VLM was skipped." |
 | Slider at its lowest stop | "Reflex limit: 5% of the frame", then "... fills 40% of the frame (limit 5%)" in Live mode |
 | Left at | 25% (the default) |
+| File mode through the system file picker | "Choose file", then `phone_mouse.jpg` from `Pictures/xAgent/Samples`: "cell phone (40%) center, near", answer "GRAB: a laptop, keyboard, mouse, cell phone, tool, cable or electronic part is in view.", decision `GRAB`, "From the VLM answer". The same answer as in `DecisionQualityTest`. (Screenshot looked at.) |
+| Live mode again, "Run now" tapped 10 times in about a minute | With the laptop in view every decision that was read was `DO_NOT_GRAB` (5 readings). In 4 of them the answer was the name `DO_NOT_GRAB` followed by the description of `GRAB`. With only a mouse in view and with two bottles: `DO_NOT_GRAB`. Once the decision field showed `GRAB` while the next answer was being written; the scene of that run is not known. |
+| Later in the same session | The phone reported thermal status 2 and no automatic VLM run was seen for about 40 seconds while the scene changed. The app pauses automatic VLM runs while the phone cools down. The "Cooling down" banner itself was not looked at. |
 
 Not repeated with this last build: the 18 tests with the real models (they ran on the build
 before it; the pipeline already took the limit as a parameter and did not change).
@@ -338,8 +341,10 @@ These are the four VLM runs that could be matched to a scene, all with the lapto
 shows `DO_NOT_GRAB` for those runs. In two answers the model
 wrote the name `DO_NOT_GRAB` followed by the description of `GRAB`. The parser takes the
 name, so the decision was `DO_NOT_GRAB`. The reflex rule gave `WAIT` many times in the same
-minutes, because the laptop filled about a quarter of the frame. So in Live mode the gain is
-smaller than on the test pictures, and it rests on few runs.
+minutes, because the laptop filled about a quarter of the frame. A second look with the
+last build (see "Reflex limit in Settings" under "Versions tested") gave `DO_NOT_GRAB` in 5 of
+5 readings with the laptop in view. Together: `GRAB` once in 9 runs with a laptop in view. So
+the gain on the test pictures did not show in Live mode on this desk.
 
 ### Tests with the real models (`PipelineInstrumentedTest`)
 
@@ -421,8 +426,9 @@ were checked on the emulator with the first version, see the next section):
 
 - Live mode in landscape. The camera permission was granted with `adb`, so the permission
   dialog was not seen either.
-- File mode through the system file picker, the video slider. (Decoding of images and videos
-  and the whole pipeline on files are covered by the tests above.)
+- File mode with a video and its slider. (Decoding of images and videos and the whole pipeline
+  on files are covered by the tests above. One picture was picked through the system file
+  picker with the last build, see "Versions tested".)
 - Light theme and large font on the phone's own screen. All screenshots are in dark theme.
 - The "Cooling down" banner on screen (only the log line was checked on the phone).
 - Live mode runs longer than about 90 seconds.

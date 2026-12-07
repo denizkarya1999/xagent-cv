@@ -34,9 +34,9 @@ the same test pictures (see "Choosing the default action descriptions" in
 
 Taken on the phone with the final build on December 6, 2026 (dark theme, status bar cut off).
 
-| Detect, Live mode | Result of one run | Prompt and Actions |
+| Detect, Live mode | Result of one run (File mode) | Prompt and Actions |
 | --- | --- | --- |
-| ![Live camera with detection boxes around a cell phone and a mouse](docs/screenshots/detect_live.png) | ![Detector text, VLM answer and the decision DO_NOT_GRAB](docs/screenshots/detect_result.png) | ![Instruction text and answer options](docs/screenshots/prompt.png) |
+| ![Live camera with detection boxes around a cell phone and a mouse](docs/screenshots/detect_live.png) | ![A picture of a cell phone, the detector text, the VLM answer and the decision GRAB](docs/screenshots/detect_result.png) | ![Instruction text and answer options](docs/screenshots/prompt.png) |
 
 | Actions | Reflex action and final prompt | Token use and Settings |
 | --- | --- | --- |
@@ -46,9 +46,7 @@ Taken on the phone with the final build on December 6, 2026 (dark theme, status 
 | --- | --- |
 | ![About screen](docs/screenshots/about.png) | ![Models not found](docs/screenshots/models_missing.png) |
 
-The "Result of one run" picture was taken before the action descriptions were reworded, so
-its answer text shows the earlier wording. The "Models missing" picture is from the Android
-emulator (light theme), not from the phone.
+The "Models missing" picture is from the Android emulator (light theme), not from the phone.
 
 ## Features
 
@@ -268,8 +266,9 @@ It is called on a background thread, in Live mode only. When the VLM fails the v
 - **A 256M-parameter VLM makes mistakes.** With the default scenario the decision was as
   expected on 24 of 34 test pictures (8 of 10 with a laptop, a keyboard or a cell phone, 8 of 8
   with people). When the detector finds nothing, the model mostly says `GRAB` (7 of 9
-  pictures), and it almost never says `MOVE_AROUND`. In Live mode with a laptop and a mouse in
-  view it said `GRAB` once and `DO_NOT_GRAB` three times. No wording that was tried fixed this.
+  pictures), and it almost never says `MOVE_AROUND`. In Live mode with a laptop in view it said
+  `GRAB` once in 9 runs and `DO_NOT_GRAB` in the others, often with the description of `GRAB`
+  after the name. No wording that was tried fixed this.
   The decisions are a demonstration, not a safety system.
 - CPU only. No NNAPI, GPU or TPU.
 
