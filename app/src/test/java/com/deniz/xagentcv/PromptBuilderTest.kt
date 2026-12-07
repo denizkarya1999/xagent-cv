@@ -58,9 +58,9 @@ class PromptBuilderTest {
         val text = PromptBuilder.build(PromptConfig(), "x")
         val lines = text.lines()
         val start = lines.indexOf("Allowed actions:")
-        assertEquals("GRAB: an item for software development or robot assembly is in view", lines[start + 1])
-        assertEquals("DO_NOT_GRAB: the object is not such an item, or it is a person or an animal", lines[start + 2])
-        assertEquals("MOVE_AROUND: no object is in view", lines[start + 3])
+        assertEquals("GRAB: a laptop, keyboard, mouse, cell phone, tool, cable or electronic part is in view", lines[start + 1])
+        assertEquals("DO_NOT_GRAB: a person, an animal or another thing is in view", lines[start + 2])
+        assertEquals("MOVE_AROUND: no objects detected", lines[start + 3])
         assertEquals("WAIT: something is very close or the view is not clear", lines[start + 4])
     }
 

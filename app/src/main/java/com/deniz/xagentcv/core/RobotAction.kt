@@ -23,11 +23,14 @@ object ActionRules {
     /**
      * The default scenario: a robot arm that collects the items needed for software development
      * and for assembling a robot, and decides whether to grab what it sees.
+     *
+     * The descriptions were chosen by measurement (`DecisionQualityTest`, see TESTING.md): the small
+     * VLM follows concrete words. "no objects detected" is the detector's own text for an empty frame.
      */
     val DEFAULT_ACTIONS: List<RobotAction> = listOf(
-        RobotAction("GRAB", "an item for software development or robot assembly is in view"),
-        RobotAction("DO_NOT_GRAB", "the object is not such an item, or it is a person or an animal"),
-        RobotAction("MOVE_AROUND", "no object is in view"),
+        RobotAction("GRAB", "a laptop, keyboard, mouse, cell phone, tool, cable or electronic part is in view"),
+        RobotAction("DO_NOT_GRAB", "a person, an animal or another thing is in view"),
+        RobotAction("MOVE_AROUND", "no objects detected"),
         RobotAction(DEFAULT_REFLEX_ACTION, "something is very close or the view is not clear"),
     )
 

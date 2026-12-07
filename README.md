@@ -17,14 +17,18 @@ cables and electronic parts. For every frame it gives one of four decisions:
 
 | Decision | When |
 | --- | --- |
-| `GRAB` | an item for software development or robot assembly is in view |
-| `DO_NOT_GRAB` | the object is not such an item, or it is a person or an animal |
-| `MOVE_AROUND` | no object is in view |
+| `GRAB` | a laptop, keyboard, mouse, cell phone, tool, cable or electronic part is in view |
+| `DO_NOT_GRAB` | a person, an animal or another thing is in view |
+| `MOVE_AROUND` | no objects detected |
 | `WAIT` | something is very close or the view is not clear (also the reflex action) |
 
 The scenario is only a set of options: the instruction, the action list and the reflex action
 on the **Prompt and Actions** screen. Change them there for another robot or another task.
 No code change is needed.
+
+The action descriptions were chosen by measurement: 30 wordings were compared on the phone with
+the same test pictures (see "Choosing the default action descriptions" in
+[TESTING.md](TESTING.md)).
 
 ## Screenshots
 
@@ -42,7 +46,9 @@ Taken on the phone with the final build on December 6, 2026 (dark theme, status 
 | --- | --- |
 | ![About screen](docs/screenshots/about.png) | ![Models not found](docs/screenshots/models_missing.png) |
 
-The "Models missing" picture is from the Android emulator (light theme), not from the phone.
+The "Result of one run" picture was taken before the action descriptions were reworded, so
+its answer text shows the earlier wording. The "Models missing" picture is from the Android
+emulator (light theme), not from the phone.
 
 ## Features
 
@@ -130,9 +136,10 @@ each model. Details, conditions and the 2, 3 and 4 thread comparison are in
 | App memory after loading both models | 675 to 680 MB (PSS), 772 MB on screen with the camera |
 | App memory in Live mode after VLM runs | 906 to 948 MB (PSS) |
 
-The time rows are from the final build with the default prompt (about 90 seconds, the camera was
-moved between scenes). The Live mode memory rows are from the build before it. Only the default
-texts changed between the two builds.
+The time rows are from the build before the action descriptions were reworded (about 90
+seconds, the camera was moved between scenes; the default prompt was one token shorter). The
+Live mode memory rows are from the build before that one. Only the default texts changed
+between these builds.
 
 **In the automated tests** (models called back to back, screen off):
 
@@ -254,10 +261,12 @@ It is called on a background thread, in Live mode only. When the VLM fails the v
   acts on them.
 - **The reflex rule comes before the VLM.** An object that fills more than 25% of the frame on
   two frames in a row gives the reflex action (`WAIT` by default) and the VLM is not asked.
-- **A 256M-parameter VLM makes mistakes.** With the default scenario it answered `DO_NOT_GRAB`
-  in 9 of 10 runs in Live mode on the phone, also with a cell phone and a mouse in view. Other
-  action descriptions on the **Prompt and Actions** screen may give better answers; this was
-  not tried. The decisions are a demonstration, not a safety system.
+- **A 256M-parameter VLM makes mistakes.** With the default scenario the decision was as
+  expected on 24 of 34 test pictures (8 of 10 with a laptop, a keyboard or a cell phone, 8 of 8
+  with people). When the detector finds nothing, the model mostly says `GRAB` (7 of 9
+  pictures), and it almost never says `MOVE_AROUND`. In Live mode with a laptop and a mouse in
+  view it said `GRAB` once and `DO_NOT_GRAB` three times. No wording that was tried fixed this.
+  The decisions are a demonstration, not a safety system.
 - CPU only. No NNAPI, GPU or TPU.
 
 ## Models, licenses and credits

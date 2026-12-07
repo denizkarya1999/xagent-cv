@@ -76,7 +76,7 @@ class AnswerParserTest {
         assertEquals("DO_NOT_GRAB", parse("Do-not-grab.", names).action)
         assertEquals("DO_NOT_GRAB", parse("DO_NOT_GRAB: the object is a person", names).action)
         assertEquals("GRAB", parse("GRAB", names).action)
-        assertEquals("GRAB", parse("GRAB: an item for software development or robot assembly is in view", names).action)
+        assertEquals("GRAB", parse("GRAB: a laptop, keyboard, mouse, cell phone, tool, cable or electronic part is in view", names).action)
         assertEquals("MOVE_AROUND", parse("move around", names).action)
         assertEquals("WAIT", parse("WAIT, do not grab yet", names).action)
     }

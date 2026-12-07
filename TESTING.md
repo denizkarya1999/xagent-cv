@@ -12,7 +12,8 @@ Where something was not checked, it says so.
 | Notebook, all cells | Linux desktop, Python 3.12, CPU | Ran top to bottom, 0 cell errors. Not run inside Colab itself (see below). |
 | `assembleDebug`, `assembleRelease` (R8), `lint` | Linux desktop | Pass. Lint: 0 errors, 5 warnings (explained below). |
 | Unit tests | JVM | 133 of 133 pass (final code). |
-| Tests with the real models | **Pixel 8a** | 18 of 18 pass (final code). |
+| Tests with the real models | **Pixel 8a** | 18 of 18 pass (current code). |
+| Default action descriptions | **Pixel 8a** | 30 wordings compared on the same pictures with the real models. The chosen one: 24 of 34 pictures as expected (before: 21 of 34). See "Choosing the default action descriptions". |
 | Tests with the real models | Emulator (x86_64) | 17 of 17 pass (first version only). |
 | Signed release APK starts and loads the models | **Pixel 8a** | Pass (final APK). No crash, no link error. |
 | Thread count 2, 3, 4 | **Pixel 8a** | 4 is fastest for both models. Default stays 4. |
@@ -56,6 +57,28 @@ over the previous build and loading of both models (675 MB total PSS). Then the 
 the phone and used this final APK in Live mode for about 90 seconds. Screenshots of every
 screen were taken with `adb` and looked at (see "Final APK" under "Live mode on the phone's
 screen").
+
+**Current version (reworded action descriptions).** After the final version, the descriptions
+of three default actions were changed, because the small VLM answered `DO_NOT_GRAB` almost
+always:
+
+| Action | Before | Now |
+| --- | --- | --- |
+| `GRAB` | an item for software development or robot assembly is in view | a laptop, keyboard, mouse, cell phone, tool, cable or electronic part is in view |
+| `DO_NOT_GRAB` | the object is not such an item, or it is a person or an animal | a person, an animal or another thing is in view |
+| `MOVE_AROUND` | no object is in view | no objects detected |
+
+Nothing else changed: the instruction, `WAIT`, the action names and their order, and the code
+are the same. In this file "final version" and "final APK" mean the version before this
+change.
+
+Checked with the current version: unit tests (133), lint (0 errors, 5 warnings), debug and
+release builds, all 18 tests with the real models on the Pixel 8a, the comparison of the
+wordings on the phone, install of the signed release APK and loading of both models there
+(778 MB total PSS with the camera on). The new texts were read from the Prompt and Actions
+screen ("Uses 249 of 512 tokens (text 142, image 64, chat markers 11, answer 32)") and the
+old descriptions are not in the APK. Live mode was watched for about four minutes (see the
+end of "Choosing the default action descriptions"). Not repeated: the 90-second timing run.
 
 **Final version, not checked:** the emulator checks (the emulator was not used after the first
 version), the thread comparison and the `RuntimeSmokeTest` runs. The model files, both runtimes
@@ -225,12 +248,85 @@ One display detail was seen while the camera moved: the panel showed the reflex 
 under the VLM label, "Thinking" at the same time. The two texts came from different frames.
 It was not changed.
 
+### Choosing the default action descriptions (`DecisionQualityTest`)
+
+`DecisionQualityTest` runs the real detector and the real VLM on pictures that have an
+expected decision, once for each wording of the action list. Decoding is greedy, so a run
+gives the same answers every time. It ran on the Pixel 8a with 4 threads and the screen off
+(about 4.4 seconds per picture).
+
+**Pictures.** 17 pictures in set 1 and the same 17 changed for set 2 (mirrored, 4% cut off
+each side, 15% darker):
+
+| Group | Pictures | Expected |
+| --- | --- | --- |
+| Items | laptop with keyboard, laptop screen, keyboard, cell phone with mouse, cell phone | `GRAB` |
+| People | bus with four people, two people, a portrait, one person in front of a bus | `DO_NOT_GRAB` |
+| Other things | two bottles, a book | `DO_NOT_GRAB` |
+| With a cable in view | shelf with bottles and a book, a pouch | `GRAB` or `DO_NOT_GRAB` |
+| Nothing to grab | a flower, a building | `DO_NOT_GRAB` or `MOVE_AROUND` |
+| Empty | a wall, a desk surface | `MOVE_AROUND` |
+
+The desk pictures are camera frames of the owner's desk, cut out of screenshots of the app
+with the box overlay painted out. They are not in the repository. The other pictures are
+sample photos that come with Ultralytics, Matplotlib and scikit-learn.
+
+**Result for the old and the new default, 34 pictures:**
+
+| | Old descriptions | New descriptions |
+| --- | --- | --- |
+| Decision as expected | 21 of 34 | 24 of 34 |
+| Items: `GRAB` | 4 of 10 | 8 of 10 |
+| People: `DO_NOT_GRAB` | 5 of 8 (3 times `MOVE_AROUND`) | 8 of 8 |
+| Pictures where the detector found nothing: `GRAB` | 2 of 9 | 7 of 9 |
+| `GRAB` where it is not an expected decision | 2 | 8 |
+| All decisions | 20 `DO_NOT_GRAB`, 8 `MOVE_AROUND`, 6 `GRAB` | 18 `GRAB`, 15 `DO_NOT_GRAB`, 1 `MOVE_AROUND` |
+
+So the new wording finds the items and the people more often. Its price: when the detector
+finds nothing, the model now mostly says `GRAB`, and it almost never says `MOVE_AROUND`.
+
+**What was tried.** 30 wordings in four rounds (12, 17, 17 and 23 pictures):
+
+- More concrete lists in both descriptions ("only other things are in view, such as a
+  person, an animal, food or furniture"): 5 of 12, worse than the old default (7 of 12).
+- No description for `DO_NOT_GRAB`: `GRAB` for all 5 items, but also for all 4 empty pictures.
+- `DO_NOT_GRAB` listed before `GRAB`: `DO_NOT_GRAB` for all 12 pictures.
+- A rule in the instruction ("If the detector says no objects detected, answer MOVE_AROUND."):
+  `MOVE_AROUND` for nearly every picture (4 or 5 of 17 as expected).
+- "or nothing" in the `DO_NOT_GRAB` description, a shorter `GRAB` list, other texts for
+  `MOVE_AROUND`: each either lost the items again or said `GRAB` on more empty pictures.
+
+The model seems to have one answer it falls back to when it is not sure, and the wording
+decides which one. No wording was right for items, people and empty frames at the same time.
+
+**Live mode with the new wording** (release APK, owner's desk, about four minutes, read from
+the screen text and the log). The phone was warm after an hour of tests (thermal status 2,
+battery 39 °C), so times from this run are not comparable and are not listed.
+
+| Scene (detector text) | VLM answer | Decision |
+| --- | --- | --- |
+| laptop (94%), mouse (83%) | "DO_NOT_GRAB: a laptop, keyboard, mouse, cell phone, tool, cable or electronic part is in view" | `DO_NOT_GRAB` |
+| laptop, bottle, mouse | "DO_NOT_GRAB: a person, an animal or another thing is in view" | `DO_NOT_GRAB` |
+| laptop (94%), mouse (87%) | "GRAB: a laptop, keyboard, mouse, cell phone, tool, cable or ..." | `GRAB` |
+| laptop (95%), mouse (83%) | "DO_NOT_GRAB: a laptop, keyboard, mouse, cell phone, tool, ..." | `DO_NOT_GRAB` |
+
+These are the four VLM runs that could be matched to a scene, all with the laptop in view:
+`GRAB` once, `DO_NOT_GRAB` three times. Later the camera was moved to a shelf, and the log
+shows `DO_NOT_GRAB` for those runs. In two answers the model
+wrote the name `DO_NOT_GRAB` followed by the description of `GRAB`. The parser takes the
+name, so the decision was `DO_NOT_GRAB`. The reflex rule gave `WAIT` many times in the same
+minutes, because the laptop filled about a quarter of the frame. So in Live mode the gain is
+smaller than on the test pictures, and it rests on few runs.
+
 ### Tests with the real models (`PipelineInstrumentedTest`)
 
-18 of 18 pass on the Pixel 8a with the final code. The first version had 17 tests and all 17
+18 of 18 pass on the Pixel 8a with the current code (reworded action descriptions). The first version had 17 tests and all 17
 passed (30 seconds for the whole class). The values in the last column are from that first
-run, except in the rows `d1`, `d2` and `d5`, which are from the final run. In the final run
-the YOLO median was 194 ms (first version: 166 to 168 ms).
+run, except in the rows `d1`, `d2` and `d5`. The answers in `d1` are from the current run. The
+times in `d1` and the rows `d2` and `d5` are from the final run, where the YOLO median was
+194 ms (first version: 166 to 168 ms). The current run came right after 45 minutes of
+comparison runs on a warm phone. Its times are not comparable (for example 3.2 s to the first
+token in `d1`) and are not listed.
 
 | Test | What it proves | From the phone's log |
 | --- | --- | --- |
@@ -247,7 +343,7 @@ the YOLO median was 194 ms (first version: 166 to 168 ms).
 | `c2_vlm_canBeCancelledBetweenTokens` | Cancel | stopped after 3 tokens |
 | `c3_vlm_tooLongPromptIsRefusedInKotlin_noNativeCrash` | A 676-token prompt is refused with a message before any native call | pass |
 | `c4_vlm_stopsAtTheContextLimitInsteadOfOverrunning` | Generation stops at 512 tokens | prompt 506, 6 new tokens, stop `CONTEXT_FULL` |
-| `d1_pipeline_fileMode_alwaysRunsTheVlmAndReturnsAnAction` | Whole pipeline with the default scenario | `bus.jpg`: answer "MOVE_AROUND: no object is in view", decision `MOVE_AROUND`. `zidane.jpg` (two people): answer "DO_NOT_GRAB: the object is not such an item, or it is a person or an animal.", decision `DO_NOT_GRAB`. First token 1809 ms, total 2304 ms. |
+| `d1_pipeline_fileMode_alwaysRunsTheVlmAndReturnsAnAction` | Whole pipeline with the default scenario | `bus.jpg`: answer "DO_NOT_GRAB: a person, an animal or another thing is in view", decision `DO_NOT_GRAB` (with the old descriptions: `MOVE_AROUND`). `zidane.jpg` (two people): the same answer, decision `DO_NOT_GRAB`. In the final run: first token 1809 ms, total 2304 ms. |
 | `d2_pipeline_reflexFiresOnTheSecondFrameAndSkipsTheVlm` | Reflex rule | largest box 47%, decision `WAIT` (reflex), VLM not run |
 | `d3_pipeline_cancelledRunReturnsNoAction` | A cancelled run sends no action | pass |
 | `d4_pipeline_sceneTextIsShortenedWhenThePromptIsNearlyFull` | Detector text is shortened to fit | prompt 478 tokens, note shown |
@@ -281,8 +377,11 @@ the exact wording depends on the image resize filter.
   was removed again. (First version and the `singleTask` build.)
 - The APKs of the second and the final version were installed the same way: Success, both
   models loaded (675 to 681 MB total PSS), one activity instance, no crash.
-- The final APK was copied to `/sdcard/Apps/Install xAgent.apk`: 72,703,251 bytes, SHA-256 on
-  the phone equal to the local file.
+- The current APK (reworded action descriptions) was installed after an uninstall of the test
+  build: Success, both models loaded (778 MB total PSS with the camera on), camera bound, no
+  crash.
+- The current APK was copied to `/sdcard/Apps/Install xAgent.apk`: 72,703,251 bytes, SHA-256
+  on the phone equal to the local file.
 
 ### Not checked on the Pixel 8a
 
@@ -373,9 +472,10 @@ Lint: 0 errors, 5 warnings. None is hidden with a baseline.
 | `AndroidGradlePluginVersion` | Gradle 9.9.3 exists. The project stays on 9.6.0, the version it was tested with. |
 | `NewerVersionAvailable` | fbjni 0.8.1 exists. 0.7.0 is pinned on purpose: it is what ExecuTorch 1.5.1 is built against. |
 
-Release APK (`Install xAgent.apk`, final): 72,703,251 bytes, signed with APK Signature Scheme
-v2, `lib/arm64-v8a` only, no model files inside, zip-aligned for 16 KB. SHA-256:
-`4fb3e922fca03049b44164219a756cb54f7306640548762cbdc34f10c3194477`.
+Release APK (`Install xAgent.apk`, current): 72,703,251 bytes, signed with APK Signature
+Scheme v2, `lib/arm64-v8a` only, no model files inside, zip-aligned for 16 KB. SHA-256:
+`a0e3ccae172313783a1d40c0489fcef855f06f730aec15403ade16dbc925a7d0`. (The APK before the
+action descriptions were reworded had the same size and the SHA-256 `4fb3e922...4477`.)
 
 ## Notebook
 
@@ -429,11 +529,11 @@ What the run showed:
 - **The answer parser looks for action names only.** "Don't grab it" is read as `GRAB`
   (`AnswerParserTest.aNegationInOtherWordsIsNotUnderstood`). `DO_NOT_GRAB`, "do not grab" and
   "Do-not-grab" are read as `DO_NOT_GRAB`.
-- **The small VLM leans to `DO_NOT_GRAB` in the default scenario.** 9 of 10 answers in Live
-  mode on the phone, also with a cell phone and a mouse in view (see "Final APK"). In the run
-  before it, it said `DO_NOT_GRAB` with a keyboard in view.
-  The action descriptions can be changed on the Prompt and Actions screen. Other texts were not
-  tried.
+- **The small VLM is often wrong in the default scenario.** 24 of 34 test pictures as
+  expected. When the detector finds nothing it mostly says `GRAB` (7 of 9 pictures), and it
+  almost never says `MOVE_AROUND`. In Live mode with a laptop in view it still said
+  `DO_NOT_GRAB` three times out of four. 30 wordings were compared and none fixed all of this
+  (see "Choosing the default action descriptions").
 - **Deleting the reflex action** moves the reflex role to `STOP` if the list has it, else to
   the first action. With the default list, deleting `WAIT` makes `GRAB` the reflex action. The
   app shows a notice when this happens.
@@ -451,8 +551,9 @@ What the run showed:
 ## Not verified
 
 - Everything in "Not checked on the Pixel 8a" above.
-- How good the decisions of the default scenario are. Two test photos and five desk and shelf
-  scenes were seen, with no list of expected decisions.
+- How good the decisions are outside the 34 test pictures. The pictures show one desk and a
+  few sample photos; the wording was chosen on the same pictures it is reported on. No tools,
+  cables alone, animals or food were in the set.
 - The notebook inside Google Colab, including the Google Drive cells.
 - Other phones, other Android versions, a real 16 KB device.
 - A real robot or other receiver. `RobotLink.onAction` was only checked through its log line
@@ -482,6 +583,13 @@ adb push /tmp/xagentcv_media/. /sdcard/Android/data/com.deniz.xagentcv/files/tes
 # 5. All tests with the real models, then the log
 scripts/itest.sh <serial> PipelineInstrumentedTest -e yoloThreads 4 -e vlmThreads 4
 adb logcat -d -s XAgentTest:I
+
+# 5b. Decisions on your own pictures (optional). The first run creates the folder and is skipped.
+#     Then copy decision_test.json and the pictures it names, and run it again.
+scripts/itest.sh <serial> DecisionQualityTest
+adb push decision_test.json laptop.jpg /sdcard/Android/data/com.deniz.xagentcv/files/test_media/decision/
+scripts/itest.sh <serial> DecisionQualityTest
+adb shell cat /sdcard/Android/data/com.deniz.xagentcv/files/test_media/decision/results.txt
 
 # 6. Thermal check
 adb shell cmd thermalservice override-status 3
