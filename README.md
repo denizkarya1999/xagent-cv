@@ -28,11 +28,21 @@ No code change is needed.
 
 ## Screenshots
 
-Taken on the Android emulator (Pixel 8a profile, Android 17), not on the phone.
+Taken on the phone with the final build on December 6, 2026 (dark theme, status bar cut off).
 
-| Models missing |
-| --- |
-| ![Models not found](docs/screenshots/models_missing.png) |
+| Detect, Live mode | Result of one run | Prompt and Actions |
+| --- | --- | --- |
+| ![Live camera with detection boxes around a cell phone and a mouse](docs/screenshots/detect_live.png) | ![Detector text, VLM answer and the decision DO_NOT_GRAB](docs/screenshots/detect_result.png) | ![Instruction text and answer options](docs/screenshots/prompt.png) |
+
+| Actions | Reflex action and final prompt | Token use and Settings |
+| --- | --- | --- |
+| ![The four default actions](docs/screenshots/actions.png) | ![Reflex action picker and the final prompt](docs/screenshots/reflex_and_final_prompt.png) | ![Token bar and thread settings](docs/screenshots/settings.png) |
+
+| About | Models missing |
+| --- | --- |
+| ![About screen](docs/screenshots/about.png) | ![Models not found](docs/screenshots/models_missing.png) |
+
+The "Models missing" picture is from the Android emulator (light theme), not from the phone.
 
 ## Features
 
@@ -114,11 +124,15 @@ each model. Details, conditions and the 2, 3 and 4 thread comparison are in
 
 | What | Measured |
 | --- | --- |
-| YOLO26n per frame, one frame per second | 192 to 285 ms, median 215 ms (43 frames) |
-| SmolVLM2 first token (159 to 239 prompt tokens), 7 runs | 1.6 to 2.0 s in 6 runs, 2.6 s in one |
-| SmolVLM2 whole answer (12 to 23 tokens), 7 runs | 2.1 to 3.4 s |
-| App memory after loading both models | 680 MB (PSS), 772 MB on screen with the camera |
+| YOLO26n per frame, one frame per second | 193 to 331 ms in 63 of 64 frames, 742 ms in one, median 246 ms |
+| SmolVLM2 first token (221 to 257 prompt tokens), 10 runs | 1.9 to 2.4 s, median 2.0 s |
+| SmolVLM2 whole answer (15 to 23 tokens), 10 runs | 3.0 to 3.8 s, median 3.4 s |
+| App memory after loading both models | 675 to 680 MB (PSS), 772 MB on screen with the camera |
 | App memory in Live mode after VLM runs | 906 to 948 MB (PSS) |
+
+The time rows are from the final build with the default prompt (about 90 seconds, the camera was
+moved between scenes). The Live mode memory rows are from the build before it. Only the default
+texts changed between the two builds.
 
 **In the automated tests** (models called back to back, screen off):
 
@@ -240,7 +254,10 @@ It is called on a background thread, in Live mode only. When the VLM fails the v
   acts on them.
 - **The reflex rule comes before the VLM.** An object that fills more than 25% of the frame on
   two frames in a row gives the reflex action (`WAIT` by default) and the VLM is not asked.
-- A 256M-parameter VLM makes mistakes. The decisions are a demonstration, not a safety system.
+- **A 256M-parameter VLM makes mistakes.** With the default scenario it answered `DO_NOT_GRAB`
+  in 9 of 10 runs in Live mode on the phone, also with a cell phone and a mouse in view. Other
+  action descriptions on the **Prompt and Actions** screen may give better answers; this was
+  not tried. The decisions are a demonstration, not a safety system.
 - CPU only. No NNAPI, GPU or TPU.
 
 ## Models, licenses and credits

@@ -20,7 +20,7 @@ Where something was not checked, it says so.
 | Thermal status override | **Pixel 8a** (log) and emulator (screen) | Pass. |
 | Screens, file picker, themes, font size | Emulator | Pass (first version only). |
 | The second version on the phone's screen | **Pixel 8a** | New labels, reflex decision and Live timing read from the screen text and the log. No picture of the screen was looked at. |
-| The final version on the phone's screen | **Pixel 8a** | Live mode with the default scenario: labels, a VLM decision and timing read from the screen text and the log. See "Live mode on the phone's screen". |
+| The final version on the phone's screen | **Pixel 8a** | Live mode with the default scenario for about 90 seconds: 64 frames, 10 VLM runs, 10 reflex decisions, no crash. Screenshots of Detect, Prompt and Actions, Settings and About were looked at (dark theme, portrait). See "Live mode on the phone's screen". |
 
 ## Versions tested
 
@@ -52,7 +52,10 @@ signed APK on the phone and loading of both models there. The texts in the built
 searched: the new labels and the new default actions are in it, the removed texts and the old
 default actions are not. The 18 tests and the Live mode check ran on the build before the
 Settings sentence was removed. After that removal: unit tests, lint, release build, install
-over the previous build and loading of both models (675 MB total PSS).
+over the previous build and loading of both models (675 MB total PSS). Then the owner unlocked
+the phone and used this final APK in Live mode for about 90 seconds. Screenshots of every
+screen were taken with `adb` and looked at (see "Final APK" under "Live mode on the phone's
+screen").
 
 **Final version, not checked:** the emulator checks (the emulator was not used after the first
 version), the thread comparison and the `RuntimeSmokeTest` runs. The model files, both runtimes
@@ -194,8 +197,33 @@ at a desk. Read from the screen text and the log, thermal status 0:
 | Token budget of the default prompt (Prompt and Actions screen) | "Uses 248 of 512 tokens (text 141, image 64, chat markers 11, answer 32)" |
 | One screenshot looked at (dark theme) | Final prompt card, Save and Reset buttons and the Settings card with both thread pickers are laid out correctly and readable |
 
-The VLM said `DO_NOT_GRAB` although a keyboard was in view. How often the small model picks
-the right decision for this scenario was not measured.
+The VLM said `DO_NOT_GRAB` although a keyboard was in view.
+
+**Final APK** (after the Settings sentence was removed). The owner unlocked the phone and
+moved the camera over a desk and a shelf for about 90 seconds. Read from the log, the screen
+text and screenshots taken with `adb`:
+
+| What | Result |
+| --- | --- |
+| Camera | Bound: analysis 640 x 480, preview 1600 x 1200 |
+| YOLO per frame, 64 frames, one per second | 193 to 331 ms in 63 frames, 742 ms in one, median 246 ms |
+| VLM first token, 10 runs (221 to 257 prompt tokens) | 1924 to 2445 ms, median 2017 ms |
+| VLM whole answer, 10 runs (15 to 23 new tokens) | 3007 to 3842 ms, median 3363 ms |
+| Decisions in the `XAgentRobot` log | `WAIT` 10 times (all from the reflex rule), `DO_NOT_GRAB` 9 times, `GRAB` once |
+| Reflex state on the screen (screenshot) | Red banner "Reflex: one object fills 30% of the frame (limit 25%). The VLM was skipped.", red decision `WAIT` with "Reflex rule" |
+| Box overlay (screenshots, portrait) | The boxes sit on the objects: cell phone, mouse, book and two bottles |
+| Screens looked at in screenshots (dark theme) | Detect in Live mode with the Live and File switch, the result panel with its three labels, Prompt and Actions (Instruction, Answer, Actions, Reflex action, Final prompt with the token bar, Settings), About. All readable, nothing cut off. No screen names a phone model. |
+| Crashes | None |
+
+The scenes had bottles and a book, a laptop with a mouse (reflex, the laptop filled the frame),
+a cell phone with a mouse, and a TV with a bottle. The VLM said `DO_NOT_GRAB` in 9 of its 10
+runs, also with the cell phone and the mouse in view. Which scene gave the one `GRAB` was not
+recorded. So with the default texts the small model leans to `DO_NOT_GRAB`. A test with a
+fixed set of pictures and expected decisions was not made.
+
+One display detail was seen while the camera moved: the panel showed the reflex banner and,
+under the VLM label, "Thinking" at the same time. The two texts came from different frames.
+It was not changed.
 
 ### Tests with the real models (`PipelineInstrumentedTest`)
 
@@ -258,19 +286,17 @@ the exact wording depends on the image resize filter.
 
 ### Not checked on the Pixel 8a
 
-The test tooling never unlocked the phone and never looked at its screen. So these were
-**not** checked on the real phone (most were checked on the emulator with the first version,
-see the next section):
+The test tooling never unlocked the phone. The owner unlocked it, and the screen was then read
+with `adb` (screen text and screenshots). These were **not** checked on the real phone (most
+were checked on the emulator with the first version, see the next section):
 
-- What Live mode looks like: preview, box overlay alignment, portrait and landscape, the red
-  color of the reflex state (the reflex decision itself was seen in the screen text). The
-  camera permission was granted with `adb`, so the permission dialog was not seen either.
+- Live mode in landscape. The camera permission was granted with `adb`, so the permission
+  dialog was not seen either.
 - File mode through the system file picker, the video slider. (Decoding of images and videos
   and the whole pipeline on files are covered by the tests above.)
-- Prompt and Actions, About, dark theme, large font on the phone's own screen.
+- Light theme and large font on the phone's own screen. All screenshots are in dark theme.
 - The "Cooling down" banner on screen (only the log line was checked on the phone).
-- Longer Live mode runs. With the second and the final version only 8 to 10 frames and 2 VLM
-  runs each were seen.
+- Live mode runs longer than about 90 seconds.
 - Installing by tapping the APK in a file manager ("Install unknown apps" prompt).
 
 ## Emulator results
@@ -403,6 +429,11 @@ What the run showed:
 - **The answer parser looks for action names only.** "Don't grab it" is read as `GRAB`
   (`AnswerParserTest.aNegationInOtherWordsIsNotUnderstood`). `DO_NOT_GRAB`, "do not grab" and
   "Do-not-grab" are read as `DO_NOT_GRAB`.
+- **The small VLM leans to `DO_NOT_GRAB` in the default scenario.** 9 of 10 answers in Live
+  mode on the phone, also with a cell phone and a mouse in view (see "Final APK"). In the run
+  before it, it said `DO_NOT_GRAB` with a keyboard in view.
+  The action descriptions can be changed on the Prompt and Actions screen. Other texts were not
+  tried.
 - **Deleting the reflex action** moves the reflex role to `STOP` if the list has it, else to
   the first action. With the default list, deleting `WAIT` makes `GRAB` the reflex action. The
   app shows a notice when this happens.
@@ -420,10 +451,8 @@ What the run showed:
 ## Not verified
 
 - Everything in "Not checked on the Pixel 8a" above.
-- The layout and colors of the final version's Detect and About screens. Only one screenshot
-  (Prompt and Actions, dark theme) was looked at.
-- How good the decisions of the default scenario are. Three scenes were seen: two test photos
-  and one desk.
+- How good the decisions of the default scenario are. Two test photos and five desk and shelf
+  scenes were seen, with no list of expected decisions.
 - The notebook inside Google Colab, including the Google Drive cells.
 - Other phones, other Android versions, a real 16 KB device.
 - A real robot or other receiver. `RobotLink.onAction` was only checked through its log line
