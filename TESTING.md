@@ -11,7 +11,8 @@ Where something was not checked, it says so.
 | --- | --- | --- |
 | Notebook, all cells | Linux desktop, Python 3.12, CPU | Ran top to bottom, 0 cell errors. Not run inside Colab itself (see below). |
 | `assembleDebug`, `assembleRelease` (R8), `lint` | Linux desktop | Pass. Lint: 0 errors, 5 warnings (explained below). |
-| Unit tests | JVM | 133 of 133 pass (final code). |
+| Unit tests | JVM | 134 of 134 pass (current code). |
+| Reflex limit in Settings | **Pixel 8a** | Slider read and moved on the phone's screen: the label, the Reflex action text and Live mode follow it, and it is kept after a restart. |
 | Tests with the real models | **Pixel 8a** | 18 of 18 pass (current code). |
 | Default action descriptions | **Pixel 8a** | 30 wordings compared on the same pictures with the real models. The chosen one: 24 of 34 pictures as expected (before: 21 of 34). See "Choosing the default action descriptions". |
 | Tests with the real models | Emulator (x86_64) | 17 of 17 pass (first version only). |
@@ -72,13 +73,35 @@ Nothing else changed: the instruction, `WAIT`, the action names and their order,
 are the same. In this file "final version" and "final APK" mean the version before this
 change.
 
-Checked with the current version: unit tests (133), lint (0 errors, 5 warnings), debug and
+Checked with the reworded descriptions: unit tests, lint (0 errors, 5 warnings), debug and
 release builds, all 18 tests with the real models on the Pixel 8a, the comparison of the
 wordings on the phone, install of the signed release APK and loading of both models there
 (778 MB total PSS with the camera on). The new texts were read from the Prompt and Actions
 screen ("Uses 249 of 512 tokens (text 142, image 64, chat markers 11, answer 32)") and the
 old descriptions are not in the APK. Live mode was watched for about four minutes (see the
 end of "Choosing the default action descriptions"). Not repeated: the 90-second timing run.
+
+**Reflex limit in Settings (last change).** The reflex limit can be set again: a slider in the
+Settings card, 5% to 90% of the frame in steps of 5, default 25%. (The second version had
+removed it and fixed the limit at 25%.) The value is saved with the other settings, and
+"Reset to defaults" sets it back to 25%.
+
+Checked with this last build: unit tests (134, one new for the stored value and its range),
+lint (0 errors, 5 warnings), release build, install over the previous build, loading of both
+models. On the phone's screen, read with `adb`:
+
+| What | Result |
+| --- | --- |
+| Settings card | "Reflex limit: 25% of the frame", a slider, "The reflex action is used when one object fills more than this share of the frame. The default is 25%." (text and one screenshot) |
+| Slider moved to 50% | Label "Reflex limit: 50% of the frame". Reflex action card: "... when one object fills more than 50% of the frame on two frames in a row." |
+| App stopped and started again | Still 50% |
+| Live mode at 50%, laptop in view | No reflex for 5 frames, then "Reflex: one object fills 51% of the frame (limit 50%). The VLM was skipped." |
+| Live mode at 25%, same scene | Reflex on 8 of 8 frames: "Reflex: one object fills 53% of the frame (limit 25%). The VLM was skipped." |
+| Slider at its lowest stop | "Reflex limit: 5% of the frame", then "... fills 40% of the frame (limit 5%)" in Live mode |
+| Left at | 25% (the default) |
+
+Not repeated with this last build: the 18 tests with the real models (they ran on the build
+before it; the pipeline already took the limit as a parameter and did not change).
 
 **Final version, not checked:** the emulator checks (the emulator was not used after the first
 version), the thread comparison and the `RuntimeSmokeTest` runs. The model files, both runtimes
@@ -380,8 +403,15 @@ the exact wording depends on the image resize filter.
 - The current APK (reworded action descriptions) was installed after an uninstall of the test
   build: Success, both models loaded (778 MB total PSS with the camera on), camera bound, no
   crash.
-- The current APK was copied to `/sdcard/Apps/Install xAgent.apk`: 72,703,251 bytes, SHA-256
-  on the phone equal to the local file.
+- The last APK (reflex limit in Settings) was installed over it: Success, both models loaded,
+  no crash. It was copied to `/sdcard/Apps/Install xAgent.apk`: 72,703,251 bytes, SHA-256 on
+  the phone equal to the local file.
+- **Found, not fixed:** when the app was open while the new APK was installed, Android (system
+  UI) started it again with a cleared task about 0.7 seconds after the first start. The app
+  then loaded its models twice in one process: total PSS 1173 to 1179 MB for a moment, then
+  the first copy was released ("Models released" in the log) and the app ran normally (one
+  activity, camera bound, detection every second). Seen 2 times out of 2 with an install
+  over the running app, and not after a plain stop and start (one load, 772 MB).
 
 ### Not checked on the Pixel 8a
 
@@ -441,7 +471,7 @@ the test.
 
 ## Unit tests
 
-`./gradlew testDebugUnitTest`: 133 tests, 0 failures, 0 errors, 0 skipped.
+`./gradlew testDebugUnitTest`: 134 tests, 0 failures, 0 errors, 0 skipped.
 
 | Class | Tests | Covers |
 | --- | --- | --- |
@@ -456,7 +486,7 @@ the test.
 | `PromptBuilderTest` | 16 | final prompt text, validation, token budget levels |
 | `ReflexRuleTest` | 9 | 2 frames in a row, threshold, reset |
 | `SceneTextTest` | 7 | "person (92%) left, near" wording and shortening |
-| `SettingsCodecTest` | 7 | saving and loading settings, bad values, the reflex action of a fresh install |
+| `SettingsCodecTest` | 8 | saving and loading settings, bad values, the reflex action of a fresh install, the range of the reflex limit |
 | `YoloDecoderTest` | 8 | `[1, 84, 8400]` decoding, confidence threshold |
 
 ## Build and lint
@@ -474,8 +504,9 @@ Lint: 0 errors, 5 warnings. None is hidden with a baseline.
 
 Release APK (`Install xAgent.apk`, current): 72,703,251 bytes, signed with APK Signature
 Scheme v2, `lib/arm64-v8a` only, no model files inside, zip-aligned for 16 KB. SHA-256:
-`a0e3ccae172313783a1d40c0489fcef855f06f730aec15403ade16dbc925a7d0`. (The APK before the
-action descriptions were reworded had the same size and the SHA-256 `4fb3e922...4477`.)
+`3b7aad1058bfe88832b8fe53f00ef0ecac5c6c7c005390ec817e85a5cdf880b3`. (Earlier APKs had the
+same size: `a0e3ccae...a7d0` with the reworded descriptions and without the reflex limit
+setting, `4fb3e922...4477` before the rewording.)
 
 ## Notebook
 
@@ -534,6 +565,9 @@ What the run showed:
   almost never says `MOVE_AROUND`. In Live mode with a laptop in view it still said
   `DO_NOT_GRAB` three times out of four. 30 wordings were compared and none fixed all of this
   (see "Choosing the default action descriptions").
+- **Two model loads when Android restarts the app after an update** (see "Release APK on the
+  phone"). The second load starts before the first copy is released, so memory peaks at
+  about 1.2 GB for a moment. Not fixed.
 - **Deleting the reflex action** moves the reflex role to `STOP` if the list has it, else to
   the first action. With the default list, deleting `WAIT` makes `GRAB` the reflex action. The
   app shows a notice when this happens.

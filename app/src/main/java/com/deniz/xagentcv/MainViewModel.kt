@@ -276,7 +276,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         try {
             val result = withContext(modelManager.inference) {
                 modelManager.pipeline?.run(
-                    frame, s.prompt, REFLEX_PERCENT, reflexTracker, force,
+                    frame, s.prompt, s.reflexThresholdPercent, reflexTracker, force,
                     wantVlm = { wantsAutoVlm(it, cooling) }, listener = listener, isCancelled = { !job.isActive },
                 )
             } ?: return
@@ -293,7 +293,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     live = old.copy(
                         reflexActive = result.reflexFired,
                         reflexNote = if (result.reflexFired) {
-                            "Reflex: one object fills ${result.largestBoxPercent}% of the frame (limit $REFLEX_PERCENT%)." +
+                            "Reflex: one object fills ${result.largestBoxPercent}% of the frame (limit ${s.reflexThresholdPercent}%)." +
                                 if (result.vlmRan) "" else " The VLM was skipped."
                         } else {
                             null
@@ -420,7 +420,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val result = withContext(modelManager.inference) {
                     if (bitmap.isRecycled) null else modelManager.pipeline?.run(
-                        bitmap, s.prompt, REFLEX_PERCENT, reflex = null, forceVlm = true,
+                        bitmap, s.prompt, s.reflexThresholdPercent, reflex = null, forceVlm = true,
                         wantVlm = { true }, listener = listener, isCancelled = { !job.isActive },
                     )
                 } ?: return@launch
@@ -482,8 +482,5 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         const val VLM_COOLDOWN_MS = 5000L
         private const val RECYCLE_DELAY_MS = 1500L
         private const val RUN_NOW_NOTE = "Running on the next frame."
-
-        /** One box larger than this share of the frame, on two frames in a row, triggers the reflex action. */
-        private const val REFLEX_PERCENT = ReflexTracker.DEFAULT_THRESHOLD_PERCENT
     }
 }

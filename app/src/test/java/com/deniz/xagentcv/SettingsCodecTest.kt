@@ -18,6 +18,7 @@ class SettingsCodecTest {
         assertEquals(4, d.yoloThreads)
         assertEquals(4, d.vlmThreads)
         assertEquals(25, ReflexTracker.DEFAULT_THRESHOLD_PERCENT)
+        assertEquals(25, d.reflexThresholdPercent)
     }
 
     @Test
@@ -35,6 +36,7 @@ class SettingsCodecTest {
                 actions = listOf(RobotAction("GO", "path: clear, go"), RobotAction("HALT"), RobotAction("SPIN_2", "turn around")),
                 reflexAction = "HALT",
             ),
+            reflexThresholdPercent = 40,
             yoloThreads = 2,
             vlmThreads = 3,
         )
@@ -46,8 +48,8 @@ class SettingsCodecTest {
         val stored = SettingsCodec.encode(AppSettings()).toMutableMap<String, String?>()
         stored[SettingsCodec.KEY_MAX_TOKENS] = "lots"
         stored[SettingsCodec.KEY_REASONING] = "LOUD"
+        stored[SettingsCodec.KEY_REFLEX_PERCENT] = "400"
         // Keys of settings that were removed from the app may still be stored on a phone: they are ignored.
-        stored["reflex_threshold_percent"] = "400"
         stored["show_debug_line"] = "true"
         stored["send_file_actions_to_robot"] = "true"
         stored["fallback_action"] = "TURN_LEFT"
@@ -58,8 +60,26 @@ class SettingsCodecTest {
         assertEquals(32, decoded.prompt.maxAnswerTokens)
         assertEquals(ReasoningMode.OFF, decoded.prompt.reasoning)
         assertEquals(AppSettings.DEFAULT_THREADS, decoded.yoloThreads)
+        assertEquals(ReflexTracker.DEFAULT_THRESHOLD_PERCENT, decoded.reflexThresholdPercent)
         assertEquals(AppSettings().prompt.actions, decoded.prompt.actions)
         assertEquals("kept", decoded.prompt.instruction)
+    }
+
+    @Test
+    fun reflexLimitIsKeptOnlyInsideItsRange() {
+        fun decoded(value: String?) =
+            SettingsCodec.decode(mapOf(SettingsCodec.KEY_REFLEX_PERCENT to value)).reflexThresholdPercent
+        assertEquals(AppSettings.MIN_REFLEX_PERCENT, decoded("5"))
+        assertEquals(60, decoded("60"))
+        assertEquals(AppSettings.MAX_REFLEX_PERCENT, decoded("90"))
+        for (bad in listOf("4", "91", "0", "-10", "many", "", null)) {
+            assertEquals("stored '$bad'", ReflexTracker.DEFAULT_THRESHOLD_PERCENT, decoded(bad))
+        }
+        // Every stop of the slider is a value the codec accepts, and the default is one of the stops.
+        val stops = AppSettings.MIN_REFLEX_PERCENT..AppSettings.MAX_REFLEX_PERCENT step AppSettings.REFLEX_PERCENT_STEP
+        assertEquals(AppSettings.MAX_REFLEX_PERCENT, stops.last)
+        assertEquals(true, ReflexTracker.DEFAULT_THRESHOLD_PERCENT in stops)
+        for (stop in stops) assertEquals(stop, decoded(stop.toString()))
     }
 
     @Test

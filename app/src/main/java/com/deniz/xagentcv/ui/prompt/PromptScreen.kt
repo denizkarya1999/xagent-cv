@@ -30,6 +30,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -64,10 +66,12 @@ import com.deniz.xagentcv.ui.Banner
 import com.deniz.xagentcv.ui.BannerKind
 import com.deniz.xagentcv.ui.FieldLabel
 import com.deniz.xagentcv.ui.SectionCard
+import com.deniz.xagentcv.ui.quietSliderColors
 import com.deniz.xagentcv.ui.quietTrackColor
 import com.deniz.xagentcv.ui.theme.AppIcons
 import com.deniz.xagentcv.ui.theme.Spacing
 import com.deniz.xagentcv.ui.theme.XAgentTheme
+import kotlin.math.roundToInt
 
 private const val EXAMPLE_SCENE = "person (92%) left, near"
 
@@ -99,7 +103,7 @@ fun PromptScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
         InstructionCard(draft, errors, vm)
         AnswerCard(draft, errors, vm)
         ActionsCard(draft, errors, vm)
-        SpecialActionsCard(draft, errors, vm)
+        SpecialActionsCard(draft, errors, settings.reflexThresholdPercent, vm)
         PreviewCard(config, budget)
 
         SectionCard {
@@ -350,12 +354,12 @@ private fun ActionDialog(
 }
 
 @Composable
-private fun SpecialActionsCard(draft: PromptDraft, errors: Map<String, String>, vm: MainViewModel) {
+private fun SpecialActionsCard(draft: PromptDraft, errors: Map<String, String>, reflexPercent: Int, vm: MainViewModel) {
     val names = draft.actions.map { it.name }
     SectionCard(title = "Reflex action") {
         ActionPicker(
             label = "Reflex action",
-            help = "Used at once, without the VLM, when one object fills more than ${ReflexTracker.DEFAULT_THRESHOLD_PERCENT}% of the frame on two frames in a row.",
+            help = "Used at once, without the VLM, when one object fills more than $reflexPercent% of the frame on two frames in a row.",
             value = draft.reflexAction,
             options = names,
             error = errors[PromptBuilder.FIELD_REFLEX],
@@ -440,9 +444,33 @@ private fun PreviewCard(config: PromptConfig, budget: PromptBudget.Report) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AppSettingsCard(settings: AppSettings, vm: MainViewModel) {
     SectionCard(title = "Settings") {
+        val step = AppSettings.REFLEX_PERCENT_STEP
+        val reflexLimit = remember(settings.reflexThresholdPercent) {
+            // SliderState(start value, steps between the ends, range): one stop every 5%.
+            SliderState(
+                settings.reflexThresholdPercent.toFloat(),
+                (AppSettings.MAX_REFLEX_PERCENT - AppSettings.MIN_REFLEX_PERCENT) / step - 1,
+                AppSettings.MIN_REFLEX_PERCENT.toFloat()..AppSettings.MAX_REFLEX_PERCENT.toFloat(),
+            )
+        }
+        FieldLabel("Reflex limit: ${reflexLimit.value.roundToInt()}% of the frame")
+        Slider(
+            state = reflexLimit,
+            colors = quietSliderColors(),
+            onValueChange = { reflexLimit.value = (it / step).roundToInt() * step.toFloat() },
+            onValueChangeFinished = { vm.updateSettings { it.copy(reflexThresholdPercent = reflexLimit.value.roundToInt()) } },
+        )
+        Text(
+            "The reflex action is used when one object fills more than this share of the frame. " +
+                "The default is ${ReflexTracker.DEFAULT_THRESHOLD_PERCENT}%.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        HorizontalDivider()
         ThreadPicker("YOLO threads", settings.yoloThreads) { n -> vm.updateSettings { it.copy(yoloThreads = n) } }
         ThreadPicker("VLM threads (reloads the model)", settings.vlmThreads) { n -> vm.updateSettings { it.copy(vlmThreads = n) } }
         Text(

@@ -63,15 +63,16 @@ emulator (light theme), not from the phone.
   out. Scene text looks like `person (92%) left, near`. The result panel shows three parts:
   "CNN-Based Detector (YOLOv26n)", "VLM-Based Decision Making (SmolVLM2-256M)" and
   "Decision Output".
-- **Reflex rule.** When one box covers more than 25% of the frame on two frames in a row, the
-  reflex action is used at once and the VLM is skipped.
+- **Reflex rule.** When one box covers more than the reflex limit (25% of the frame by default)
+  on two frames in a row, the reflex action is used at once and the VLM is skipped.
 - **Standard error.** If the VLM fails (it cannot run, its answer is empty, or the answer names
   no allowed action), the decision is the fixed `ERROR`, shown with the reason.
 - **Prompt and Actions.** Edit the instruction, the reasoning mode (Off or Short), the answer
   length and the action list (add, edit, delete, reorder). Choose the reflex action. A live
   preview shows the exact final prompt and its token count, warns when it may overflow the
   512-token context, and blocks saving when it clearly does not fit.
-- **Settings.** CPU threads for each model (2, 3 or 4). The default is 4.
+- **Settings.** The reflex limit (5% to 90% of the frame in steps of 5, default 25%) and the CPU
+  threads for each model (2, 3 or 4, default 4).
 - **Decision hook.** In Live mode every decision is passed to `RobotLink.onAction(action)`,
   including `ERROR`. File mode only shows the decision.
 - **Heat aware.** When the phone reports thermal status MODERATE or worse, detection drops to
@@ -259,8 +260,11 @@ It is called on a background thread, in Live mode only. When the VLM fails the v
   VLM answer and does not understand sentences. `DO_NOT_GRAB`, "do not grab" and "Do-not-grab"
   give `DO_NOT_GRAB`, but "Don't grab it" gives `GRAB`. Check decisions before a real robot
   acts on them.
-- **The reflex rule comes before the VLM.** An object that fills more than 25% of the frame on
+- **The reflex rule comes before the VLM.** An object that fills more than the reflex limit on
   two frames in a row gives the reflex action (`WAIT` by default) and the VLM is not asked.
+- **Models are loaded twice when Android restarts the app right after an update.** For about a
+  second both copies are in memory (about 1.2 GB instead of 0.8 GB). Then the first copy is
+  released and the app works normally. A normal start loads them once.
 - **A 256M-parameter VLM makes mistakes.** With the default scenario the decision was as
   expected on 24 of 34 test pictures (8 of 10 with a laptop, a keyboard or a cell phone, 8 of 8
   with people). When the detector finds nothing, the model mostly says `GRAB` (7 of 9
