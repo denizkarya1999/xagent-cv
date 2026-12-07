@@ -24,7 +24,6 @@ import com.deniz.xagentcv.ml.ModelManager
 import com.deniz.xagentcv.ml.ModelState
 import com.deniz.xagentcv.ml.PipelineListener
 import com.deniz.xagentcv.ml.StageTimes
-import com.deniz.xagentcv.ml.ThermalMonitor
 import com.deniz.xagentcv.robot.RobotLink
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.cancellation.CancellationException
@@ -47,12 +46,10 @@ import kotlinx.coroutines.withContext
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application
     private val settingsStore = SettingsStore(app)
-    private val modelManager = ModelManager(app)
-    private val thermal = ThermalMonitor(app)
+    private val modelManager = (application as XAgentApp).modelManager
 
     val settings: StateFlow<AppSettings> = settingsStore.settings
     val models: StateFlow<ModelState> = modelManager.state
-    val thermalStatus: StateFlow<Int> = thermal.status
 
     private val _detect = MutableStateFlow(DetectUiState())
     val detect: StateFlow<DetectUiState> = _detect.asStateFlow()
@@ -79,14 +76,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var modelJob: Job? = null
 
     init {
-        thermal.start()
-        loadModels()
+        modelManager.acquire()
+        // Another view model may have loaded the models already. Then nothing is loaded again.
+        modelJob = viewModelScope.launch {
+            val s = settings.value
+            modelManager.ensureLoaded(s.yoloThreads, s.vlmThreads)
+        }
     }
 
     // ---- Models -----------------------------------------------------------------------------
 
     fun modelDirs() = modelManager.modelDirs()
 
+    /** Loads the models again: after an import, after a change of the VLM threads, or to try again. */
     fun loadModels() {
         cancelPipeline()
         modelJob?.cancel()
@@ -205,15 +207,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return true
     }
 
-    val isCooling: Boolean get() = ThermalMonitor.isCooling(thermal.status.value)
-
     /** Asked by the camera analyzer for every frame, on the camera thread. Cheap. */
     fun wantsLiveFrame(nowMs: Long): Boolean {
         if (!inForeground || _detect.value.mode != DetectMode.LIVE) return false
         if (modelManager.pipeline == null || liveGate.get()) return false
         if (forceVlm.get()) return true
-        val interval = if (isCooling) COOLING_FRAME_INTERVAL_MS else FRAME_INTERVAL_MS
-        return nowMs - lastLiveFrameAtMs >= interval
+        return nowMs - lastLiveFrameAtMs >= FRAME_INTERVAL_MS
     }
 
     /** Hands one upright camera frame to the pipeline. Frames that arrive while one is in flight are dropped. */
@@ -232,15 +231,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         job.invokeOnCompletion { if (!started) liveGate.set(false) }
     }
 
-    /** "Run now": the next frame runs the VLM, whatever the detected objects or the cooldown say. */
+    /** "Run now": the next frame runs the VLM, whatever the detected objects or the time since the last run. */
     fun runNow() {
         if (models.value !is ModelState.Ready) return
         forceVlm.set(true)
         _detect.update { it.copy(live = it.live.copy(note = RUN_NOW_NOTE, noteIsError = false)) }
     }
 
-    private fun wantsAutoVlm(detections: List<Detection>, cooling: Boolean): Boolean {
-        if (cooling) return false // automatic VLM runs pause while the phone cools down
+    private fun wantsAutoVlm(detections: List<Detection>): Boolean {
         val labels = detections.mapTo(HashSet()) { it.label }
         if (labels == lastVlmLabels) return false
         val last = lastVlmAtMs
@@ -253,7 +251,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         pipelineJob = job
         val s = settings.value
         val force = forceVlm.getAndSet(false)
-        val cooling = isCooling
         val aspect = frame.width.toFloat() / frame.height
         val listener = object : PipelineListener {
             override fun onDetections(detections: List<Detection>, sceneText: String, times: StageTimes) {
@@ -277,7 +274,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val result = withContext(modelManager.inference) {
                 modelManager.pipeline?.run(
                     frame, s.prompt, s.reflexThresholdPercent, reflexTracker, force,
-                    wantVlm = { wantsAutoVlm(it, cooling) }, listener = listener, isCancelled = { !job.isActive },
+                    wantVlm = { wantsAutoVlm(it) }, listener = listener, isCancelled = { !job.isActive },
                 )
             } ?: return
             if (result.cancelled) return
@@ -469,16 +466,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
-        thermal.stop()
         cancelPipeline()
-        // Load once, release when the ViewModel (and with it the app's UI) is destroyed for good.
-        modelManager.shutdown()
+        // The models are released when the last view model that uses them is gone.
+        modelManager.release()
     }
 
     companion object {
         private const val TAG = "XAgentViewModel"
         const val FRAME_INTERVAL_MS = 1000L
-        const val COOLING_FRAME_INTERVAL_MS = 2000L
         const val VLM_COOLDOWN_MS = 5000L
         private const val RECYCLE_DELAY_MS = 1500L
         private const val RUN_NOW_NOTE = "Running on the next frame."

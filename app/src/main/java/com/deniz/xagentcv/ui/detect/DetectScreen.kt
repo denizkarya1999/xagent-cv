@@ -76,7 +76,6 @@ import com.deniz.xagentcv.core.ActionRules
 import com.deniz.xagentcv.data.AppSettings
 import com.deniz.xagentcv.ml.ActionSource
 import com.deniz.xagentcv.ml.ModelState
-import com.deniz.xagentcv.ml.ThermalMonitor
 import com.deniz.xagentcv.ui.Banner
 import com.deniz.xagentcv.ui.BannerKind
 import com.deniz.xagentcv.ui.FieldLabel
@@ -128,8 +127,6 @@ private fun LoadingModels(step: String) {
 private fun DetectContent(vm: MainViewModel) {
     val state by vm.detect.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
-    val thermal by vm.thermalStatus.collectAsStateWithLifecycle()
-    val cooling = ThermalMonitor.isCooling(thermal)
     val panel = state.panel
     val alert = panel.reflexActive || panel.action?.source == ActionSource.REFLEX || panel.action?.name == ActionRules.STOP
 
@@ -149,7 +146,6 @@ private fun DetectContent(vm: MainViewModel) {
                     verticalArrangement = Arrangement.spacedBy(Spacing.item),
                 ) {
                     ModeSwitch(state.mode, vm::setMode)
-                    if (cooling && state.mode == DetectMode.LIVE) CoolingBanner()
                     Controls(vm, state)
                     ResultPanel(state, settings)
                 }
@@ -162,21 +158,12 @@ private fun DetectContent(vm: MainViewModel) {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 ModeSwitch(state.mode, vm::setMode)
-                if (cooling && state.mode == DetectMode.LIVE) CoolingBanner()
                 PreviewContainer(vm, state, alert, Modifier.heightIn(max = previewMaxHeight).aspectRatio(3f / 4f))
                 Controls(vm, state)
                 ResultPanel(state, settings)
             }
         }
     }
-}
-
-@Composable
-private fun CoolingBanner() {
-    Banner(
-        "Cooling down. The phone is warm, so detection runs every 2 seconds and automatic VLM runs are paused.",
-        BannerKind.WARNING,
-    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

@@ -13,13 +13,14 @@ Where something was not checked, it says so.
 | `assembleDebug`, `assembleRelease` (R8), `lint` | Linux desktop | Pass. Lint: 0 errors, 5 warnings (explained below). |
 | Unit tests | JVM | 134 of 134 pass (current code). |
 | Reflex limit in Settings | **Pixel 8a** | Slider read and moved on the phone's screen: the label, the Reflex action text and Live mode follow it, and it is kept after a restart. |
-| Tests with the real models | **Pixel 8a** | 18 of 18 pass (current code). |
+| Tests with the real models | **Pixel 8a** | 21 of 21 pass (current code): the 18 pipeline tests and 3 new tests for the shared model manager. |
 | Default action descriptions | **Pixel 8a** | 30 wordings compared on the same pictures with the real models. The chosen one: 24 of 34 pictures as expected (before: 21 of 34). See "Choosing the default action descriptions". |
 | Tests with the real models | Emulator (x86_64) | 17 of 17 pass (first version only). |
 | Signed release APK starts and loads the models | **Pixel 8a** | Pass (final APK). No crash, no link error. |
 | Thread count 2, 3, 4 | **Pixel 8a** | 4 is fastest for both models. Default stays 4. |
 | Live mode with the real camera | **Pixel 8a** | Runs: camera, detection every second, VLM, decisions. Read from the log, not from the screen (see below). |
-| Thermal status override | **Pixel 8a** (log) and emulator (screen) | Pass. |
+| One copy of the models when Android restarts the app after an update | **Pixel 8a** | 7 installs over the running app: the models were loaded once each time (before: twice, about 1.2 GB for a moment). |
+| Thermal status override | **Pixel 8a** (log) and emulator (screen) | Pass (first versions). The cooling rule was removed in the last change. |
 | Screens, file picker, themes, font size | Emulator | Pass (first version only). |
 | The second version on the phone's screen | **Pixel 8a** | New labels, reflex decision and Live timing read from the screen text and the log. No picture of the screen was looked at. |
 | The final version on the phone's screen | **Pixel 8a** | Live mode with the default scenario for about 90 seconds: 64 frames, 10 VLM runs, 10 reflex decisions, no crash. Screenshots of Detect, Prompt and Actions, Settings and About were looked at (dark theme, portrait). See "Live mode on the phone's screen". |
@@ -81,12 +82,12 @@ screen ("Uses 249 of 512 tokens (text 142, image 64, chat markers 11, answer 32)
 old descriptions are not in the APK. Live mode was watched for about four minutes (see the
 end of "Choosing the default action descriptions"). Not repeated: the 90-second timing run.
 
-**Reflex limit in Settings (last change).** The reflex limit can be set again: a slider in the
+**Reflex limit in Settings.** The reflex limit can be set again: a slider in the
 Settings card, 5% to 90% of the frame in steps of 5, default 25%. (The second version had
 removed it and fixed the limit at 25%.) The value is saved with the other settings, and
 "Reset to defaults" sets it back to 25%.
 
-Checked with this last build: unit tests (134, one new for the stored value and its range),
+Checked with that build: unit tests (134, one new for the stored value and its range),
 lint (0 errors, 5 warnings), release build, install over the previous build, loading of both
 models. On the phone's screen, read with `adb`:
 
@@ -101,10 +102,45 @@ models. On the phone's screen, read with `adb`:
 | Left at | 25% (the default) |
 | File mode through the system file picker | "Choose file", then `phone_mouse.jpg` from `Pictures/xAgent/Samples`: "cell phone (40%) center, near", answer "GRAB: a laptop, keyboard, mouse, cell phone, tool, cable or electronic part is in view.", decision `GRAB`, "From the VLM answer". The same answer as in `DecisionQualityTest`. (Screenshot looked at.) |
 | Live mode again, "Run now" tapped 10 times in about a minute | With the laptop in view every decision that was read was `DO_NOT_GRAB` (5 readings). In 4 of them the answer was the name `DO_NOT_GRAB` followed by the description of `GRAB`. With only a mouse in view and with two bottles: `DO_NOT_GRAB`. Once the decision field showed `GRAB` while the next answer was being written; the scene of that run is not known. |
-| Later in the same session | The phone reported thermal status 2 and no automatic VLM run was seen for about 40 seconds while the scene changed. The app pauses automatic VLM runs while the phone cools down. The "Cooling down" banner itself was not looked at. |
+| Later in the same session | The phone reported thermal status 2 and no automatic VLM run was seen for about 40 seconds while the scene changed. The app pauses automatic VLM runs while the phone cools down. The "Cooling down" banner itself was not looked at. (The cooling rule was removed in the next change.) |
 
-Not repeated with this last build: the 18 tests with the real models (they ran on the build
-before it; the pipeline already took the limit as a parameter and did not change).
+Not repeated with that build: the 18 tests with the real models (they ran on the build
+before it and again on the build after it, see below).
+
+**One copy of the models, no cooling rule (last change).** Two changes:
+
+- *One model manager for the whole app.* Before, every view model made its own
+  `ModelManager`. When the app was open while a new APK was installed, Android started it,
+  then finished that screen and started a second one ("clear-task"), before the first one
+  was destroyed. Each of the two view models loaded the models, so two copies were in memory
+  for a moment (total PSS 1173 to 1179 MB). Now the application owns one `ModelManager`. A
+  view model calls `acquire()` and `ensureLoaded()` when it starts and `release()` when it is
+  cleared. A second screen finds the models loaded (or waits for the load that is running on
+  the one inference thread) and loads nothing. The models are released when the last screen
+  is gone.
+- *The cooling rule is removed.* Before, at thermal status "moderate" or worse, Live mode ran
+  detection every 2 seconds, paused automatic VLM runs and showed "Cooling down". Now Live
+  mode runs the same at any temperature, and the app no longer reads the thermal status
+  (`ThermalMonitor` is deleted). The 5-second minimum between two automatic VLM runs is a
+  different rule and stays.
+
+Checked with this last build: unit tests (134 of 134), lint (0 errors, 5 warnings), debug and
+release builds, the 18 pipeline tests and the 3 new `ModelManagerTest` tests with the real
+models on the Pixel 8a (21 of 21), and the signed release APK on the phone:
+
+| What | Result |
+| --- | --- |
+| Release APK installed over the running app, then started (7 times: 6 with the shared manager, 1 more with the final APK) | One "before loading models" and one "Models loaded" line every time, no "Models released", no crash, one activity at the end. Total PSS was read 9 or 10 times in the first seconds after the start in 6 of the runs: highest value 814 to 885 MB. About 10 seconds after the start: 821 to 927 MB (the highest values are from the final APK, where Live mode was already running the VLM). Before the fix: two loads, 1173 to 1179 MB. |
+| The same runs, order of events | In 5 of the 7 runs the log shows the second screen: "Models are already loaded" right after the load. In the 4 runs where the activity events were recorded, the second screen was created 0.2 to 1.3 s after the first one and before the first one was destroyed. In the other 2 runs the second start by the system and a single load were logged, and the activity events were not recorded. |
+| Plain stop and start | One load, 771 MB after loading. |
+| Live mode at thermal status 2 (the phone was warm from the tests, no override) | No "Cooling down" text on the screen. Detector-only frames 0.97 to 1.04 s apart (the old rule: 2 s). The VLM ran 3 times in 27 seconds with no tap sent (the old rule: paused). The warm phone was slow: 3.5 s to the first token and 5.4 s in total in the run that was read. |
+| "Cooling down" and "Thermal status" in the APK | Not there (searched in the dex files). |
+| After the tests | The test build was removed and the release APK installed again: one load (773 MB), camera bound, no crash. |
+
+Not checked with this last build: the release of the models when the last screen is closed in
+the real app (it is covered by `ModelManagerTest`; with the app's single screen Android
+normally ends the process instead), the thread pickers on screen, File mode on screen, and
+the 90-second timing run.
 
 **Final version, not checked:** the emulator checks (the emulator was not used after the first
 version), the thread comparison and the `RuntimeSmokeTest` runs. The model files, both runtimes
@@ -348,13 +384,15 @@ the gain on the test pictures did not show in Live mode on this desk.
 
 ### Tests with the real models (`PipelineInstrumentedTest`)
 
-18 of 18 pass on the Pixel 8a with the current code (reworded action descriptions). The first version had 17 tests and all 17
+18 of 18 pass on the Pixel 8a with the current code (last change: one model manager, no cooling
+rule; 73 seconds for the whole class on a warm phone). The first version had 17 tests and all 17
 passed (30 seconds for the whole class). The values in the last column are from that first
 run, except in the rows `d1`, `d2` and `d5`. The answers in `d1` are from the current run. The
 times in `d1` and the rows `d2` and `d5` are from the final run, where the YOLO median was
-194 ms (first version: 166 to 168 ms). The current run came right after 45 minutes of
-comparison runs on a warm phone. Its times are not comparable (for example 3.2 s to the first
-token in `d1`) and are not listed.
+194 ms (first version: 166 to 168 ms). The run with the reworded descriptions came right
+after 45 minutes of comparison runs on a warm phone, and the last run was on a warm phone
+too. Their times are not comparable (for example 3.2 s to the first token in `d1`) and are
+not listed.
 
 | Test | What it proves | From the phone's log |
 | --- | --- | --- |
@@ -382,6 +420,17 @@ Python runtime in the notebook ("In the image, there is a large blue and white b
 a street. The bus is adorned with a ..."). The texts differ after that, which is expected:
 the exact wording depends on the image resize filter.
 
+### One copy of the models (`ModelManagerTest`)
+
+3 of 3 pass on the Pixel 8a with the current code (27 seconds). The tests play two screens of
+the app on one `ModelManager` with the real models and compare the loaded pipeline objects.
+
+| Test | What it shows |
+| --- | --- |
+| `secondScreenUsesTheModelsOfTheFirst` | A second screen gets the pipeline of the first one (nothing is loaded again). When the first screen ends, the models stay. When the last screen ends, they are released. A screen that starts later loads them again. |
+| `screenThatStartsWhileTheOldOneEndsKeepsTheModels` | The old screen ends first while the inference thread is busy, and the new screen starts before the release has run: the models are kept, not released and loaded again. |
+| `newVlmThreadCountAndExplicitLoadLoadAgain` | Another VLM thread count needs a new load, and an explicit load (after an import) always loads again. |
+
 ### Both runtimes in one process (`RuntimeSmokeTest`, one test per process)
 
 | Test | Pixel 8a |
@@ -402,7 +451,8 @@ the exact wording depends on the image resize filter.
   logcat (R8 build).
 - `adb shell cmd thermalservice override-status 3`: the app logged `Thermal status 3 (severe)`.
   After `adb shell cmd thermalservice reset` it logged `Thermal status 0 (none)`. The override
-  was removed again. (First version and the `singleTask` build.)
+  was removed again. (First version and the `singleTask` build. The app no longer reads the
+  thermal status.)
 - The APKs of the second and the final version were installed the same way: Success, both
   models loaded (675 to 681 MB total PSS), one activity instance, no crash.
 - The current APK (reworded action descriptions) was installed after an uninstall of the test
@@ -411,12 +461,18 @@ the exact wording depends on the image resize filter.
 - The last APK (reflex limit in Settings) was installed over it: Success, both models loaded,
   no crash. It was copied to `/sdcard/Apps/Install xAgent.apk`: 72,703,251 bytes, SHA-256 on
   the phone equal to the local file.
-- **Found, not fixed:** when the app was open while the new APK was installed, Android (system
-  UI) started it again with a cleared task about 0.7 seconds after the first start. The app
-  then loaded its models twice in one process: total PSS 1173 to 1179 MB for a moment, then
-  the first copy was released ("Models released" in the log) and the app ran normally (one
-  activity, camera bound, detection every second). Seen 2 times out of 2 with an install
-  over the running app, and not after a plain stop and start (one load, 772 MB).
+- **Found with that APK, fixed in the next one:** when the app was open while the new APK was
+  installed, Android (system UI) started it again with a cleared task about 0.7 seconds after
+  the first start. The app then loaded its models twice in one process: total PSS 1173 to
+  1179 MB for a moment, then the first copy was released ("Models released" in the log) and
+  the app ran normally (one activity, camera bound, detection every second). Seen 2 times out
+  of 2 with an install over the running app, and not after a plain stop and start (one load,
+  772 MB).
+- The current APK (one model manager, no cooling rule) was installed over the running app 7
+  times: one load each time (see "Versions tested"). After the device tests it was installed
+  again after an uninstall of the test build: Success, both models loaded, camera bound, no
+  crash. It was copied to `/sdcard/Apps/Install xAgent.apk`: 72,703,251 bytes, SHA-256 on the
+  phone equal to the local file.
 
 ### Not checked on the Pixel 8a
 
@@ -430,7 +486,6 @@ were checked on the emulator with the first version, see the next section):
   on files are covered by the tests above. One picture was picked through the system file
   picker with the last build, see "Versions tested".)
 - Light theme and large font on the phone's own screen. All screenshots are in dark theme.
-- The "Cooling down" banner on screen (only the log line was checked on the phone).
 - Live mode runs longer than about 90 seconds.
 - Installing by tapping the APK in a file manager ("Install unknown apps" prompt).
 
@@ -463,7 +518,7 @@ changes. Rows marked "(removed later)" describe features the final app no longer
 | About screen contents | Pass |
 | Dark theme | Pass |
 | Largest font (2.0) and largest display size | Pass, after two fixes (see below) |
-| Thermal override 3: "Cooling down", detection every 2 s, automatic VLM paused; reset: back to 1 s | Pass |
+| Thermal override 3: "Cooling down", detection every 2 s, automatic VLM paused; reset: back to 1 s (removed later) | Pass |
 | Screen stays on in Live mode only (`FLAG_KEEP_SCREEN_ON`) | Pass |
 | App on a 16 KB page-size system image | Runs, with Android's page-size compatibility notice at start (see Known warnings) |
 
@@ -510,9 +565,9 @@ Lint: 0 errors, 5 warnings. None is hidden with a baseline.
 
 Release APK (`Install xAgent.apk`, current): 72,703,251 bytes, signed with APK Signature
 Scheme v2, `lib/arm64-v8a` only, no model files inside, zip-aligned for 16 KB. SHA-256:
-`3b7aad1058bfe88832b8fe53f00ef0ecac5c6c7c005390ec817e85a5cdf880b3`. (Earlier APKs had the
-same size: `a0e3ccae...a7d0` with the reworded descriptions and without the reflex limit
-setting, `4fb3e922...4477` before the rewording.)
+`c8364c46f7d7826d1c3201b23e0fb2d5832aaf19f8bc71cda941023bd203bdc9`. (Earlier APKs had the
+same size: `3b7aad10...80b3` with the reflex limit setting, `a0e3ccae...a7d0` with the
+reworded descriptions and without that setting, `4fb3e922...4477` before the rewording.)
 
 ## Notebook
 
@@ -560,6 +615,7 @@ What the run showed:
 | The adb help text showed a fixed `/sdcard` path | `lint` | Path comes from the system. |
 | Both models were loaded twice (1381 MB instead of about 700 MB) when the app was started by an intent while it was already open: Android made a second `MainActivity`, and with it a second view model and a second copy of the models | Memory reading on the Pixel 8a | `android:launchMode="singleTask"`. Checked on the phone: the second start is delivered to the running activity, one instance, one load. |
 | After the default actions changed, a fresh install would have used the first action (`GRAB`) as the reflex action instead of `WAIT`: with nothing stored, the settings loader fell back to "`STOP`, else the first action" | Unit test `nothingStoredGivesDefaults` | The loader uses the default reflex action when the list has it. New unit test. |
+| Both models were loaded twice again (1173 to 1179 MB for a moment) when the app was open while a new APK was installed: Android started the app, then finished that screen and started a second one before the first was destroyed. `singleTask` does not prevent this. Each view model had its own `ModelManager` | Log and memory reading on the Pixel 8a | One `ModelManager` for the whole app, owned by the application and shared by the view models. 7 installs over the running app: one load each time. New device tests (`ModelManagerTest`). |
 
 ## Known warnings and limits
 
@@ -568,12 +624,13 @@ What the run showed:
   "Do-not-grab" are read as `DO_NOT_GRAB`.
 - **The small VLM is often wrong in the default scenario.** 24 of 34 test pictures as
   expected. When the detector finds nothing it mostly says `GRAB` (7 of 9 pictures), and it
-  almost never says `MOVE_AROUND`. In Live mode with a laptop in view it still said
-  `DO_NOT_GRAB` three times out of four. 30 wordings were compared and none fixed all of this
+  almost never says `MOVE_AROUND`. In Live mode with a laptop in view it said `GRAB` once in
+  9 runs. 30 wordings were compared and none fixed all of this
   (see "Choosing the default action descriptions").
-- **Two model loads when Android restarts the app after an update** (see "Release APK on the
-  phone"). The second load starts before the first copy is released, so memory peaks at
-  about 1.2 GB for a moment. Not fixed.
+- **No slowdown when the phone is warm.** The cooling rule was removed. In a long Live session
+  the phone gets warm and Android slows the processor: a VLM run took 5.4 s at thermal status 2
+  and 3.8 to 4.5 s at status 1 (about 2.5 s on a cool phone). Long runs (heat, battery) were
+  not measured.
 - **Deleting the reflex action** moves the reflex role to `STOP` if the list has it, else to
   the first action. With the default list, deleting `WAIT` makes `GRAB` the reflex action. The
   app shows a notice when this happens.
@@ -623,6 +680,7 @@ adb push /tmp/xagentcv_media/. /sdcard/Android/data/com.deniz.xagentcv/files/tes
 # 5. All tests with the real models, then the log
 scripts/itest.sh <serial> PipelineInstrumentedTest -e yoloThreads 4 -e vlmThreads 4
 adb logcat -d -s XAgentTest:I
+scripts/itest.sh <serial> ModelManagerTest
 
 # 5b. Decisions on your own pictures (optional). The first run creates the folder and is skipped.
 #     Then copy decision_test.json and the pictures it names, and run it again.
@@ -631,10 +689,11 @@ adb push decision_test.json laptop.jpg /sdcard/Android/data/com.deniz.xagentcv/f
 scripts/itest.sh <serial> DecisionQualityTest
 adb shell cat /sdcard/Android/data/com.deniz.xagentcv/files/test_media/decision/results.txt
 
-# 6. Thermal check
-adb shell cmd thermalservice override-status 3
-adb logcat -d -s XAgentThermal:I
-adb shell cmd thermalservice reset
+# 6. One copy of the models: install the release APK while the app is open, start it, read the log.
+#    Expected: one "before loading models" line and no "Models released" line.
+adb install -r "release/Install xAgent.apk"
+adb shell am start -n com.deniz.xagentcv/.MainActivity
+adb logcat -d -s XAgentModels:I XAgentMemory:I
 ```
 
 Notes:

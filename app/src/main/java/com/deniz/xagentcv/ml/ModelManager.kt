@@ -7,6 +7,7 @@ import android.util.Log
 import com.deniz.xagentcv.core.BpeTokenizer
 import java.io.File
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,9 +44,14 @@ data class ModelInfo(
 /**
  * Finds, checks, loads and releases the two models.
  *
+ * The app has ONE manager (see `XAgentApp`), shared by every screen. Android can create a second
+ * screen before the first one is gone, for example when it restarts the app after an update. If
+ * each screen had its own manager, both would load the models and two copies would be in memory.
+ * A screen calls [acquire] and [ensureLoaded] when it starts and [release] when it is gone.
+ *
  * Everything that touches a model runs on ONE dedicated thread ([inference]), started with a higher
  * priority than normal background work. Using a single thread is what keeps YOLO and the VLM from
- * ever running at the same time.
+ * ever running at the same time, and what keeps two loads from running at the same time.
  */
 class ModelManager(context: Context) {
     private val appContext = context.applicationContext
@@ -83,8 +89,48 @@ class ModelManager(context: Context) {
 
     fun scan(): ModelFiles.Scan = ModelFiles.scan(modelDirs())
 
-    /** Loads both models (releasing any that are loaded). Safe to call again after an import. */
+    /** How many screens use the models now. */
+    private val users = AtomicInteger(0)
+
+    /** Called once by a screen that uses the models. It must call [release] once when it is gone. */
+    fun acquire() {
+        users.incrementAndGet()
+    }
+
+    /** Releases both models when no screen uses them any more. */
+    fun release() {
+        if (users.decrementAndGet() > 0) return
+        executor.execute {
+            // This ran after any load that was in progress. A new screen may have started since.
+            if (users.get() > 0) return@execute
+            releaseOnThisThread()
+            _state.value = ModelState.Loading("Starting")
+            Log.i(TAG, "Models released")
+        }
+    }
+
+    /**
+     * Loads both models unless they are loaded already. This is what a screen calls when it starts:
+     * when another screen has loaded them (or is loading them), nothing is loaded again.
+     */
+    suspend fun ensureLoaded(yoloThreads: Int, vlmThreads: Int) = withContext(inference) {
+        val loaded = pipeline
+        val info = (_state.value as? ModelState.Ready)?.info
+        // ExecuTorch fixes its thread count when the model is loaded, so that count must match.
+        if (loaded != null && info != null && info.vlmThreads == vlmThreads) {
+            loaded.yolo.setThreads(yoloThreads)
+            Log.i(TAG, "Models are already loaded")
+        } else {
+            loadOnThisThread(yoloThreads, vlmThreads)
+        }
+    }
+
+    /** Loads both models again (releasing any that are loaded). For use after an import or a new VLM thread count. */
     suspend fun load(yoloThreads: Int, vlmThreads: Int) = withContext(inference) {
+        loadOnThisThread(yoloThreads, vlmThreads)
+    }
+
+    private fun loadOnThisThread(yoloThreads: Int, vlmThreads: Int) {
         releaseOnThisThread()
         _state.value = ModelState.Loading("Looking for the model files")
         val scan = scan()
@@ -92,7 +138,7 @@ class ModelManager(context: Context) {
         if (folder == null) {
             Log.w(TAG, "Models not found. " + scan.folders.joinToString { "${it.dir}: missing ${it.missing}" })
             _state.value = ModelState.Missing(scan)
-            return@withContext
+            return
         }
         try {
             val dir = folder.dir
@@ -155,15 +201,6 @@ class ModelManager(context: Context) {
         pipeline?.close()
         pipeline = null
         tokenizer = null
-    }
-
-    /** Releases both models and stops the inference thread. The manager cannot be used afterwards. */
-    fun shutdown() {
-        executor.execute {
-            releaseOnThisThread()
-            Log.i(TAG, "Models released")
-        }
-        executor.shutdown()
     }
 
     private companion object {

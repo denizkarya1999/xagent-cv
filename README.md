@@ -73,8 +73,6 @@ The "Models missing" picture is from the Android emulator (light theme), not fro
   threads for each model (2, 3 or 4, default 4).
 - **Decision hook.** In Live mode every decision is passed to `RobotLink.onAction(action)`,
   including `ERROR`. File mode only shows the decision.
-- **Heat aware.** When the phone reports thermal status MODERATE or worse, detection drops to
-  every 2 seconds, automatic VLM runs pause and the app shows "Cooling down".
 - **Maize and blue Material 3 theme**, light and dark (follows the system), edge to edge, with a
   themed (monochrome) launcher icon.
 
@@ -91,7 +89,8 @@ frame (camera or file)
 ```
 
 The detector and the VLM share one inference thread, so they never run at the same time, and
-only one VLM job runs at once.
+only one VLM job runs at once. The app has one model manager for all its screens, so there is
+only ever one copy of the models in memory.
 
 ### Runtimes
 
@@ -260,9 +259,10 @@ It is called on a background thread, in Live mode only. When the VLM fails the v
   acts on them.
 - **The reflex rule comes before the VLM.** An object that fills more than the reflex limit on
   two frames in a row gives the reflex action (`WAIT` by default) and the VLM is not asked.
-- **Models are loaded twice when Android restarts the app right after an update.** For about a
-  second both copies are in memory (about 1.2 GB instead of 0.8 GB). Then the first copy is
-  released and the app works normally. A normal start loads them once.
+- **The app does not slow down when the phone is warm.** Live mode keeps running detection
+  every second and the VLM when the scene changes. In a long session the phone gets warm and
+  Android slows the processor: on a warm phone a VLM run took 3.8 to 5.4 seconds instead of
+  about 2.5.
 - **A 256M-parameter VLM makes mistakes.** With the default scenario the decision was as
   expected on 24 of 34 test pictures (8 of 10 with a laptop, a keyboard or a cell phone, 8 of 8
   with people). When the detector finds nothing, the model mostly says `GRAB` (7 of 9
