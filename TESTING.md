@@ -20,7 +20,7 @@ Where something was not checked, it says so.
 | Thermal status override | **Pixel 8a** (log) and emulator (screen) | Pass. |
 | Screens, file picker, themes, font size | Emulator | Pass (first version only). |
 | The second version on the phone's screen | **Pixel 8a** | New labels, reflex decision and Live timing read from the screen text and the log. No picture of the screen was looked at. |
-| The final version on the phone's screen | | **Not checked.** See "Versions tested". |
+| The final version on the phone's screen | **Pixel 8a** | Live mode with the default scenario: labels, a VLM decision and timing read from the screen text and the log. See "Live mode on the phone's screen". |
 
 ## Versions tested
 
@@ -43,20 +43,20 @@ The app changed twice after the first test round. This is what each version was 
 collects items for software development and robot assembly, with the actions `GRAB`,
 `DO_NOT_GRAB`, `MOVE_AROUND` and `WAIT` (reflex action `WAIT`). Before, it was a small robot
 with `MOVE_FORWARD`, `TURN_LEFT`, `TURN_RIGHT` and `STOP`. One bug in loading the settings was
-fixed with it (see the bug table).
+fixed with it (see the bug table). As the last change, one sentence that named the test phone
+was removed from the Settings card. The app's own screens no longer name a phone model.
 
 **Final version, checked:** unit tests (133), lint, debug and release builds, all 18 tests
-with the real models on the Pixel 8a, install of the final signed APK on the phone and loading
-of both models there. The texts in the built APK were searched: the new labels and the new
-default actions are in it, the removed texts and the old default actions are not.
+with the real models on the Pixel 8a, Live mode on the phone's screen, install of the final
+signed APK on the phone and loading of both models there. The texts in the built APK were
+searched: the new labels and the new default actions are in it, the removed texts and the old
+default actions are not. The 18 tests and the Live mode check ran on the build before the
+Settings sentence was removed. After that removal: unit tests, lint, release build, install
+over the previous build and loading of both models (675 MB total PSS).
 
 **Final version, not checked:** the emulator checks (the emulator was not used after the first
-version), the thread comparison, the `RuntimeSmokeTest` runs, and anything on the phone's
-screen: the phone was locked again when the final APK was installed. The on-screen results in
-"Live mode on the phone's screen" are from the second version. The model files, both runtimes
-and the detector and VLM code did not change after the first version. No screenshot of the
-second or final version was looked at, so the layout and colors of the changed screens are
-not checked.
+version), the thread comparison and the `RuntimeSmokeTest` runs. The model files, both runtimes
+and the detector and VLM code did not change after the first version.
 
 ## Test devices
 
@@ -142,8 +142,8 @@ The first YOLO call after loading is slower (model 475 to 501 ms).
 | Process memory after running both models and decoding a 64 MP photo | 915 to 920 MB total PSS | test process (debug build) |
 
 The target of "near 2 GB or less" holds with a wide margin in these runs. The APKs of the
-second and the final version loaded with 680 and 681 MB total PSS (625 MB native), the same as
-the first version.
+second and the final version loaded with 675 to 681 MB total PSS, the same as the first
+version.
 
 ### Live mode on the phone's screen
 
@@ -181,6 +181,21 @@ and the phone was warmer.
 | Process memory after these runs | 948 MB total PSS, 1079 MB RSS |
 | Prompt and Actions screen | Instruction, Answer and Actions cards present (text read from the screen) |
 | Crashes | None |
+
+**Final version.** The owner used the APK with the new default scenario in Live mode, pointed
+at a desk. Read from the screen text and the log, thermal status 0:
+
+| What | Result |
+| --- | --- |
+| Detector text on the screen | "keyboard (28%) center, far; book (30%) center, far; clock (32%) center, far; bottle (68%) left, far" |
+| VLM answer and decision on the screen | "DO_NOT_GRAB: the object is not such an item, or it is a person or an animal", decision `DO_NOT_GRAB`, "From the VLM answer". `onAction(DO_NOT_GRAB)` in the log. |
+| YOLO per frame, 8 frames | 213 to 285 ms |
+| VLM first token / whole answer, 2 runs (230 and 239 prompt tokens, 23 new) | 1856 ms / 3176 ms and 2046 ms / 3403 ms |
+| Token budget of the default prompt (Prompt and Actions screen) | "Uses 248 of 512 tokens (text 141, image 64, chat markers 11, answer 32)" |
+| One screenshot looked at (dark theme) | Final prompt card, Save and Reset buttons and the Settings card with both thread pickers are laid out correctly and readable |
+
+The VLM said `DO_NOT_GRAB` although a keyboard was in view. How often the small model picks
+the right decision for this scenario was not measured.
 
 ### Tests with the real models (`PipelineInstrumentedTest`)
 
@@ -237,8 +252,7 @@ the exact wording depends on the image resize filter.
   After `adb shell cmd thermalservice reset` it logged `Thermal status 0 (none)`. The override
   was removed again. (First version and the `singleTask` build.)
 - The APKs of the second and the final version were installed the same way: Success, both
-  models loaded (680 and 681 MB total PSS), one activity instance, no crash. The start of the
-  final APK was behind the lock screen.
+  models loaded (675 to 681 MB total PSS), one activity instance, no crash.
 - The final APK was copied to `/sdcard/Apps/Install xAgent.apk`: 72,703,251 bytes, SHA-256 on
   the phone equal to the local file.
 
@@ -255,8 +269,8 @@ see the next section):
   and the whole pipeline on files are covered by the tests above.)
 - Prompt and Actions, About, dark theme, large font on the phone's own screen.
 - The "Cooling down" banner on screen (only the log line was checked on the phone).
-- Live mode with the final APK and its default scenario. With the second version only 10
-  frames and 2 VLM runs were seen.
+- Longer Live mode runs. With the second and the final version only 8 to 10 frames and 2 VLM
+  runs each were seen.
 - Installing by tapping the APK in a file manager ("Install unknown apps" prompt).
 
 ## Emulator results
@@ -335,7 +349,7 @@ Lint: 0 errors, 5 warnings. None is hidden with a baseline.
 
 Release APK (`Install xAgent.apk`, final): 72,703,251 bytes, signed with APK Signature Scheme
 v2, `lib/arm64-v8a` only, no model files inside, zip-aligned for 16 KB. SHA-256:
-`a0ff7469cd605276906ba53f595c7021df260d831c134884f57316a0b4aeb2e9`.
+`4fb3e922fca03049b44164219a756cb54f7306640548762cbdc34f10c3194477`.
 
 ## Notebook
 
@@ -406,7 +420,10 @@ What the run showed:
 ## Not verified
 
 - Everything in "Not checked on the Pixel 8a" above.
-- The layout and colors of the final version's screens (see "Versions tested").
+- The layout and colors of the final version's Detect and About screens. Only one screenshot
+  (Prompt and Actions, dark theme) was looked at.
+- How good the decisions of the default scenario are. Three scenes were seen: two test photos
+  and one desk.
 - The notebook inside Google Colab, including the Google Drive cells.
 - Other phones, other Android versions, a real 16 KB device.
 - A real robot or other receiver. `RobotLink.onAction` was only checked through its log line

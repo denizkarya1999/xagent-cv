@@ -55,8 +55,7 @@ Taken on the Android emulator (Pixel 8a profile, Android 17), not on the phone.
   length and the action list (add, edit, delete, reorder). Choose the reflex action. A live
   preview shows the exact final prompt and its token count, warns when it may overflow the
   512-token context, and blocks saving when it clearly does not fit.
-- **Settings.** CPU threads for each model (2, 3 or 4). The default, 4, was the fastest on the
-  Pixel 8a.
+- **Settings.** CPU threads for each model (2, 3 or 4). The default is 4.
 - **Decision hook.** In Live mode every decision is passed to `RobotLink.onAction(action)`,
   including `ERROR`. File mode only shows the decision.
 - **Heat aware.** When the phone reports thermal status MODERATE or worse, detection drops to
@@ -115,9 +114,9 @@ each model. Details, conditions and the 2, 3 and 4 thread comparison are in
 
 | What | Measured |
 | --- | --- |
-| YOLO26n per frame, one frame per second | 192 to 260 ms, median 208 ms (35 frames) |
-| SmolVLM2 first token (159 to 210 prompt tokens), 5 runs | 1.6 to 1.9 s in 4 runs, 2.6 s in one |
-| SmolVLM2 whole answer (12 tokens), 5 runs | 2.1 to 2.6 s in 4 runs, 3.3 s in one |
+| YOLO26n per frame, one frame per second | 192 to 285 ms, median 215 ms (43 frames) |
+| SmolVLM2 first token (159 to 239 prompt tokens), 7 runs | 1.6 to 2.0 s in 6 runs, 2.6 s in one |
+| SmolVLM2 whole answer (12 to 23 tokens), 7 runs | 2.1 to 3.4 s |
 | App memory after loading both models | 680 MB (PSS), 772 MB on screen with the camera |
 | App memory in Live mode after VLM runs | 906 to 948 MB (PSS) |
 

@@ -13,7 +13,7 @@ data class AppSettings(
 ) {
     companion object {
         /**
-         * CPU threads used by each model. Measured on a Pixel 8a with 2, 3 and 4 threads:
+         * CPU threads used by each model. Measured with 2, 3 and 4 threads:
          * 4 was the fastest for both models (see TESTING.md).
          */
         const val DEFAULT_THREADS = 4

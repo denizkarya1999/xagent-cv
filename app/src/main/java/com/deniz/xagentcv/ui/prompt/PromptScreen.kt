@@ -446,7 +446,7 @@ private fun AppSettingsCard(settings: AppSettings, vm: MainViewModel) {
         ThreadPicker("YOLO threads", settings.yoloThreads) { n -> vm.updateSettings { it.copy(yoloThreads = n) } }
         ThreadPicker("VLM threads (reloads the model)", settings.vlmThreads) { n -> vm.updateSettings { it.copy(vlmThreads = n) } }
         Text(
-            "CPU threads used by each model. ${AppSettings.DEFAULT_THREADS} was the fastest on the Pixel 8a.",
+            "CPU threads used by each model. The default is ${AppSettings.DEFAULT_THREADS}.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
