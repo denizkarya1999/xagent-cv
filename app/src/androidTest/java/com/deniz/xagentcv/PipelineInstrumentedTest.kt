@@ -342,6 +342,11 @@ class PipelineInstrumentedTest {
 
     @Test
     fun d1_pipeline_fileMode_alwaysRunsTheVlmAndReturnsAnAction() {
+        // The default scenario on a second picture (two people), for the log only.
+        val people = pipeline().run(image("zidane.jpg"), PromptConfig(), 25, reflex = null, forceVlm = true, wantVlm = { true }, listener = quiet, isCancelled = { false })
+        Log.i(TAG, "PIPELINE file (zidane.jpg): scene '${people.sceneText}' | answer '${people.vlmAnswer}' | action ${people.action} (${people.actionSource}) | note ${people.note}")
+        assertTrue(people.vlmRan)
+
         val bitmap = image("bus.jpg")
         val streamed = StringBuilder()
         val listener = object : PipelineListener {
@@ -443,8 +448,8 @@ class PipelineInstrumentedTest {
         fun run(vlm: VlmEngine) =
             VisionPipeline(yolo, vlm).run(bitmap, PromptConfig(), 25, reflex = null, forceVlm = true, wantVlm = { true }, listener = quiet, isCancelled = { false })
 
-        val ok = run(FixedVlm(" turn left"))
-        assertEquals("TURN_LEFT", ok.action)
+        val ok = run(FixedVlm(" do not grab"))
+        assertEquals("DO_NOT_GRAB", ok.action)
         assertEquals(ActionSource.VLM, ok.actionSource)
         assertFalse(ok.noteIsError)
 

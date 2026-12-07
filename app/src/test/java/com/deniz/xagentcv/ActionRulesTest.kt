@@ -1,6 +1,7 @@
 package com.deniz.xagentcv
 
 import com.deniz.xagentcv.core.ActionRules
+import com.deniz.xagentcv.core.PromptBuilder
 import com.deniz.xagentcv.core.PromptConfig
 import com.deniz.xagentcv.core.PromptDraft
 import com.deniz.xagentcv.core.RobotAction
@@ -56,13 +57,34 @@ class ActionRulesTest {
     }
 
     @Test
-    fun defaultsAreTheFourFromTheSpec() {
-        assertEquals(listOf("MOVE_FORWARD", "TURN_LEFT", "TURN_RIGHT", "STOP"), ActionRules.DEFAULT_ACTIONS.map { it.name })
+    fun defaultsAreTheGrabScenario() {
+        assertEquals(listOf("GRAB", "DO_NOT_GRAB", "MOVE_AROUND", "WAIT"), ActionRules.DEFAULT_ACTIONS.map { it.name })
+        assertEquals("WAIT", ActionRules.DEFAULT_REFLEX_ACTION)
+        assertTrue(PromptBuilder.validate(PromptConfig()).isEmpty())
+    }
+
+    @Test
+    fun deletingTheDefaultReflexActionResetsItToTheFirstAction() {
+        val defaults = PromptDraft.from(PromptConfig())
+        val after = defaults.deleteAction(defaults.actions.indexOfFirst { it.name == "WAIT" })
+        assertEquals(listOf("GRAB", "DO_NOT_GRAB", "MOVE_AROUND"), after.actions.map { it.name })
+        assertEquals("GRAB", after.reflexAction)
+        assertTrue(after.notices.single().contains("Reflex action WAIT") && after.notices.single().contains("GRAB"))
     }
 
     // ---- Editing the list (the draft of the Prompt and Actions screen) ----
 
-    private val draft = PromptDraft.from(PromptConfig())
+    /** A fixed list with STOP, so that these tests do not depend on the default scenario. */
+    private val navigation = PromptConfig(
+        actions = listOf(
+            RobotAction("MOVE_FORWARD", "the path ahead is clear"),
+            RobotAction("TURN_LEFT", "there is an obstacle on the right"),
+            RobotAction("TURN_RIGHT", "there is an obstacle on the left"),
+            RobotAction("STOP", "something is very close"),
+        ),
+        reflexAction = "STOP",
+    )
+    private val draft = PromptDraft.from(navigation)
 
     @Test
     fun addAppendsAValidAction() {
@@ -74,7 +96,7 @@ class ActionRulesTest {
 
     @Test
     fun deletingTheReflexActionResetsItAndTellsTheUser() {
-        // STOP is the reflex action by default. With STOP gone, the first action takes over.
+        // STOP is the reflex action here. With STOP gone, the first action takes over.
         val after = draft.deleteAction(draft.actions.indexOfFirst { it.name == "STOP" })
         assertEquals(listOf("MOVE_FORWARD", "TURN_LEFT", "TURN_RIGHT"), after.actions.map { it.name })
         assertEquals("MOVE_FORWARD", after.reflexAction)
@@ -126,9 +148,10 @@ class ActionRulesTest {
 
     @Test
     fun draftRoundTripsAndDetectsChanges() {
-        assertTrue(draft.isSameAs(PromptConfig()))
-        assertFalse(draft.copy(instruction = "x").isSameAs(PromptConfig()))
-        assertFalse(draft.copy(maxTokensText = "40").isSameAs(PromptConfig()))
+        assertTrue(draft.isSameAs(navigation))
+        assertFalse(draft.isSameAs(PromptConfig()))
+        assertFalse(draft.copy(instruction = "x").isSameAs(navigation))
+        assertFalse(draft.copy(maxTokensText = "40").isSameAs(navigation))
     }
 
     @Test

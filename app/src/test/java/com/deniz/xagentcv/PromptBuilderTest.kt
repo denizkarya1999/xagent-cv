@@ -12,13 +12,19 @@ import org.junit.Test
 
 class PromptBuilderTest {
     @Test
-    fun defaultsMatchTheSpec() {
+    fun defaultsAreTheGrabScenario() {
         val config = PromptConfig()
-        assertEquals("You control a small robot. Look at the image and the detector text.", config.instruction)
+        assertEquals(
+            "You control a robot arm. It collects items that are important for software development " +
+                "and for assembling a robot, such as a laptop, a keyboard, a mouse, a cell phone, tools, " +
+                "cables and electronic parts. Look at the image and the detector text.",
+            config.instruction,
+        )
+        assertTrue(config.instruction.length <= PromptConfig.MAX_INSTRUCTION_LENGTH)
         assertEquals(ReasoningMode.OFF, config.reasoning)
         assertEquals(32, config.maxAnswerTokens)
-        assertEquals(listOf("MOVE_FORWARD", "TURN_LEFT", "TURN_RIGHT", "STOP"), config.actionNames)
-        assertEquals("STOP", config.reflexAction)
+        assertEquals(listOf("GRAB", "DO_NOT_GRAB", "MOVE_AROUND", "WAIT"), config.actionNames)
+        assertEquals("WAIT", config.reflexAction)
     }
 
     @Test
@@ -52,10 +58,10 @@ class PromptBuilderTest {
         val text = PromptBuilder.build(PromptConfig(), "x")
         val lines = text.lines()
         val start = lines.indexOf("Allowed actions:")
-        assertEquals("MOVE_FORWARD: the path ahead is clear", lines[start + 1])
-        assertEquals("TURN_LEFT: there is an obstacle on the right", lines[start + 2])
-        assertEquals("TURN_RIGHT: there is an obstacle on the left", lines[start + 3])
-        assertEquals("STOP: something is very close", lines[start + 4])
+        assertEquals("GRAB: an item for software development or robot assembly is in view", lines[start + 1])
+        assertEquals("DO_NOT_GRAB: the object is not such an item, or it is a person or an animal", lines[start + 2])
+        assertEquals("MOVE_AROUND: no object is in view", lines[start + 3])
+        assertEquals("WAIT: something is very close or the view is not clear", lines[start + 4])
     }
 
     @Test

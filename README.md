@@ -4,18 +4,35 @@ An on-device robot-vision agent for Android, built for the Google Pixel 8a.
 
 A fast CNN-based detector (YOLO26n) finds the objects in the camera frame. A small
 vision-language model (SmolVLM2-256M) then looks at the image and the detector text and makes
-one decision from a list you define, such as `MOVE_FORWARD` or `STOP`. Both models run on the
-phone. The app has no internet permission, so no image leaves the device.
+one decision from a list you define, such as `GRAB` or `WAIT`. Both models run on the phone.
+The app has no internet permission, so no image leaves the device.
 
 The app works on a live camera feed and on local files (photos and MP4 videos).
+
+## Default scenario
+
+Out of the box the app plays a robot arm that collects the items needed for software
+development and for assembling a robot: a laptop, a keyboard, a mouse, a cell phone, tools,
+cables and electronic parts. For every frame it gives one of four decisions:
+
+| Decision | When |
+| --- | --- |
+| `GRAB` | an item for software development or robot assembly is in view |
+| `DO_NOT_GRAB` | the object is not such an item, or it is a person or an animal |
+| `MOVE_AROUND` | no object is in view |
+| `WAIT` | something is very close or the view is not clear (also the reflex action) |
+
+The scenario is only a set of options: the instruction, the action list and the reflex action
+on the **Prompt and Actions** screen. Change them there for another robot or another task.
+No code change is needed.
 
 ## Screenshots
 
 Taken on the Android emulator (Pixel 8a profile, Android 17), not on the phone.
 
-| Prompt and Actions | Final prompt and token budget | Models missing |
-| --- | --- | --- |
-| ![Prompt and Actions](docs/screenshots/prompt.png) | ![Final prompt and token budget](docs/screenshots/final_prompt.png) | ![Models not found](docs/screenshots/models_missing.png) |
+| Models missing |
+| --- |
+| ![Models not found](docs/screenshots/models_missing.png) |
 
 ## Features
 
@@ -108,7 +125,7 @@ each model. Details, conditions and the 2, 3 and 4 thread comparison are in
 
 | What | Measured |
 | --- | --- |
-| YOLO26n, one frame (preprocess + model + decode and NMS), median of 10 | 166 to 172 ms |
+| YOLO26n, one frame (preprocess + model + decode and NMS), median of 10 | 166 to 194 ms |
 | SmolVLM2 image encoder | 1.3 to 1.7 s |
 | SmolVLM2 first token (81-token prompt) | 1.5 to 1.9 s |
 | SmolVLM2 each further token | about 39 ms |
@@ -190,7 +207,7 @@ All decisions leave the app through one function, in
 `app/src/main/java/com/deniz/xagentcv/robot/RobotLink.kt`:
 
 ```kotlin
-RobotLink.handler = { action -> /* send "MOVE_FORWARD", "STOP", ... to your robot */ }
+RobotLink.handler = { action -> /* send "GRAB", "WAIT", ... to your robot */ }
 ```
 
 It is called on a background thread, in Live mode only. When the VLM fails the value is
@@ -218,6 +235,13 @@ It is called on a background thread, in Live mode only. When the VLM fails the v
   switch, new file) takes effect between the image encoder, the prompt pass and each new token.
 - **ExecuTorch 1.5.1 ends the process on some native errors instead of throwing.** The app
   checks the files, the method names and the token count before it calls into ExecuTorch.
+- **The answer parser looks for action names only.** It takes the first allowed name in the
+  VLM answer and does not understand sentences. `DO_NOT_GRAB`, "do not grab" and "Do-not-grab"
+  give `DO_NOT_GRAB`, but "Don't grab it" gives `GRAB`. Check decisions before a real robot
+  acts on them.
+- **The reflex rule comes before the VLM.** An object that fills more than 25% of the frame on
+  two frames in a row gives the reflex action (`WAIT` by default) and the VLM is not asked.
+- A 256M-parameter VLM makes mistakes. The decisions are a demonstration, not a safety system.
 - CPU only. No NNAPI, GPU or TPU.
 
 ## Models, licenses and credits

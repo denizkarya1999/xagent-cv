@@ -69,6 +69,26 @@ class AnswerParserTest {
     }
 
     @Test
+    fun grabIsNotFoundInsideDoNotGrab() {
+        val names = listOf("GRAB", "DO_NOT_GRAB", "MOVE_AROUND", "WAIT")
+        assertEquals("DO_NOT_GRAB", parse("DO_NOT_GRAB", names).action)
+        assertEquals("DO_NOT_GRAB", parse("do not grab", names).action)
+        assertEquals("DO_NOT_GRAB", parse("Do-not-grab.", names).action)
+        assertEquals("DO_NOT_GRAB", parse("DO_NOT_GRAB: the object is a person", names).action)
+        assertEquals("GRAB", parse("GRAB", names).action)
+        assertEquals("GRAB", parse("GRAB: an item for software development or robot assembly is in view", names).action)
+        assertEquals("MOVE_AROUND", parse("move around", names).action)
+        assertEquals("WAIT", parse("WAIT, do not grab yet", names).action)
+    }
+
+    @Test
+    fun aNegationInOtherWordsIsNotUnderstood() {
+        // Known limit: the parser looks for action names only. It does not understand sentences.
+        val names = listOf("GRAB", "DO_NOT_GRAB", "MOVE_AROUND", "WAIT")
+        assertEquals("GRAB", parse("Don't grab it", names).action)
+    }
+
+    @Test
     fun emptyAnswerIsAFailureWithoutAnAction() {
         for (answer in listOf("", "   ", "\n\t")) {
             val parsed = parse(answer)

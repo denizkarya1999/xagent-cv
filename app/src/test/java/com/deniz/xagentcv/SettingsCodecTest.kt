@@ -65,10 +65,20 @@ class SettingsCodecTest {
     @Test
     fun reflexActionMustExistInTheStoredList() {
         val stored = SettingsCodec.encode(AppSettings()).toMutableMap<String, String?>()
-        stored[SettingsCodec.KEY_ACTIONS] = SettingsCodec.encodeActions(listOf(RobotAction("GO"), RobotAction("WAIT")))
-        // STOP is no longer in the list: the reflex role moves to the first action.
+        stored[SettingsCodec.KEY_ACTIONS] = SettingsCodec.encodeActions(listOf(RobotAction("GO"), RobotAction("HALT")))
+        // The stored reflex action (WAIT) is no longer in the list: the reflex role moves to the first action.
         val decoded = SettingsCodec.decode(stored)
         assertEquals("GO", decoded.prompt.reflexAction)
+    }
+
+    @Test
+    fun missingReflexActionBecomesTheDefaultOneWhenTheListHasIt() {
+        // A fresh install stores nothing: the reflex action must be WAIT, not the first action (GRAB).
+        assertEquals("WAIT", SettingsCodec.decode(emptyMap()).prompt.reflexAction)
+        val stored = mapOf<String, String?>(
+            SettingsCodec.KEY_ACTIONS to SettingsCodec.encodeActions(listOf(RobotAction("GO"), RobotAction("WAIT"))),
+        )
+        assertEquals("WAIT", SettingsCodec.decode(stored).prompt.reflexAction)
     }
 
     @Test

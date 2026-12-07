@@ -11,12 +11,15 @@ data class PromptConfig(
     val reasoning: ReasoningMode = ReasoningMode.OFF,
     val maxAnswerTokens: Int = DEFAULT_MAX_ANSWER_TOKENS,
     val actions: List<RobotAction> = ActionRules.DEFAULT_ACTIONS,
-    val reflexAction: String = ActionRules.STOP,
+    val reflexAction: String = ActionRules.DEFAULT_REFLEX_ACTION,
 ) {
     val actionNames: List<String> get() = actions.map { it.name }
 
     companion object {
-        const val DEFAULT_INSTRUCTION = "You control a small robot. Look at the image and the detector text."
+        const val DEFAULT_INSTRUCTION =
+            "You control a robot arm. It collects items that are important for software development " +
+                "and for assembling a robot, such as a laptop, a keyboard, a mouse, a cell phone, tools, " +
+                "cables and electronic parts. Look at the image and the detector text."
         const val DEFAULT_MAX_ANSWER_TOKENS = 32
         const val MIN_ANSWER_TOKENS = 1
         const val MAX_ANSWER_TOKENS = 256

@@ -11,7 +11,7 @@ Where something was not checked, it says so.
 | --- | --- | --- |
 | Notebook, all cells | Linux desktop, Python 3.12, CPU | Ran top to bottom, 0 cell errors. Not run inside Colab itself (see below). |
 | `assembleDebug`, `assembleRelease` (R8), `lint` | Linux desktop | Pass. Lint: 0 errors, 5 warnings (explained below). |
-| Unit tests | JVM | 129 of 129 pass (final code). |
+| Unit tests | JVM | 133 of 133 pass (final code). |
 | Tests with the real models | **Pixel 8a** | 18 of 18 pass (final code). |
 | Tests with the real models | Emulator (x86_64) | 17 of 17 pass (first version only). |
 | Signed release APK starts and loads the models | **Pixel 8a** | Pass (final APK). No crash, no link error. |
@@ -19,15 +19,16 @@ Where something was not checked, it says so.
 | Live mode with the real camera | **Pixel 8a** | Runs: camera, detection every second, VLM, decisions. Read from the log, not from the screen (see below). |
 | Thermal status override | **Pixel 8a** (log) and emulator (screen) | Pass. |
 | Screens, file picker, themes, font size | Emulator | Pass (first version only). |
-| The final version on the phone's screen | **Pixel 8a** | New labels, reflex decision and Live timing read from the screen text and the log. No picture of the screen was looked at. |
+| The second version on the phone's screen | **Pixel 8a** | New labels, reflex decision and Live timing read from the screen text and the log. No picture of the screen was looked at. |
+| The final version on the phone's screen | | **Not checked.** See "Versions tested". |
 
 ## Versions tested
 
-The app changed after the first test round. This is what each version was tested with.
+The app changed twice after the first test round. This is what each version was tested with.
 
 **First version** (commit `5f41a7d`): everything in this file, on the emulator and on the phone.
 
-**Changes after that:**
+**Second version** (commit `329d0cf`):
 
 - `MainActivity` is `singleTask` (fixes the double model load, see the bug table).
 - Removed: the reflex limit slider (the limit is fixed at 25%), the debug line, "Send actions
@@ -38,18 +39,24 @@ The app changed after the first test round. This is what each version was tested
   (SmolVLM2-256M)" and "Decision Output".
 - Settings keeps the two thread counts.
 
-**Final version, checked again:** unit tests (129), lint, debug and release builds, all 18
-tests with the real models on the Pixel 8a, install of the final signed APK on the phone and
-loading of both models there. The texts in the built APK were searched: the new labels are in
-it, the removed ones are not.
+**Final version:** only the default options changed. The default scenario is a robot arm that
+collects items for software development and robot assembly, with the actions `GRAB`,
+`DO_NOT_GRAB`, `MOVE_AROUND` and `WAIT` (reflex action `WAIT`). Before, it was a small robot
+with `MOVE_FORWARD`, `TURN_LEFT`, `TURN_RIGHT` and `STOP`. One bug in loading the settings was
+fixed with it (see the bug table).
 
-Later the phone was unlocked with the final APK on screen. The texts on the screen were read
-with `uiautomator` and the timing from the log (see "Live mode on the phone's screen").
+**Final version, checked:** unit tests (133), lint, debug and release builds, all 18 tests
+with the real models on the Pixel 8a, install of the final signed APK on the phone and loading
+of both models there. The texts in the built APK were searched: the new labels and the new
+default actions are in it, the removed texts and the old default actions are not.
 
-**Final version, not checked again:** the emulator checks (the emulator was not used any
-more), the thread comparison and the `RuntimeSmokeTest` runs. The model files, both runtimes
-and the detector and VLM code did not change. No screenshot of the changed screens was looked
-at, so their layout and colors are not checked.
+**Final version, not checked:** the emulator checks (the emulator was not used after the first
+version), the thread comparison, the `RuntimeSmokeTest` runs, and anything on the phone's
+screen: the phone was locked again when the final APK was installed. The on-screen results in
+"Live mode on the phone's screen" are from the second version. The model files, both runtimes
+and the detector and VLM code did not change after the first version. No screenshot of the
+second or final version was looked at, so the layout and colors of the changed screens are
+not checked.
 
 ## Test devices
 
@@ -134,8 +141,9 @@ The first YOLO call after loading is slower (model 475 to 501 ms).
 | Process memory after about 30 s of Live mode with one VLM run | 906 MB total PSS, 1036 MB RSS | release app, `dumpsys meminfo` |
 | Process memory after running both models and decoding a 64 MP photo | 915 to 920 MB total PSS | test process (debug build) |
 
-The target of "near 2 GB or less" holds with a wide margin in these runs. The final APK loaded
-with 680 MB total PSS (625 MB native), the same as before the changes.
+The target of "near 2 GB or less" holds with a wide margin in these runs. The APKs of the
+second and the final version loaded with 680 and 681 MB total PSS (625 MB native), the same as
+the first version.
 
 ### Live mode on the phone's screen
 
@@ -160,7 +168,7 @@ YOLO is slower here than in the test (206 ms against 166 ms) although the fastes
 available. In Live mode the camera, the preview and the user interface run at the same time,
 and the phone was warmer.
 
-**Final APK.** Later the owner used the final APK in Live mode. Read from the screen text
+**Second version.** Later the owner used the APK of the second version in Live mode. Read from the screen text
 (`uiautomator`) and the log, thermal status 0, battery 29.7 °C:
 
 | What | Result |
@@ -178,7 +186,8 @@ and the phone was warmer.
 
 18 of 18 pass on the Pixel 8a with the final code. The first version had 17 tests and all 17
 passed (30 seconds for the whole class). The values in the last column are from that first
-run.
+run, except in the rows `d1`, `d2` and `d5`, which are from the final run. In the final run
+the YOLO median was 194 ms (first version: 166 to 168 ms).
 
 | Test | What it proves | From the phone's log |
 | --- | --- | --- |
@@ -195,11 +204,11 @@ run.
 | `c2_vlm_canBeCancelledBetweenTokens` | Cancel | stopped after 3 tokens |
 | `c3_vlm_tooLongPromptIsRefusedInKotlin_noNativeCrash` | A 676-token prompt is refused with a message before any native call | pass |
 | `c4_vlm_stopsAtTheContextLimitInsteadOfOverrunning` | Generation stops at 512 tokens | prompt 506, 6 new tokens, stop `CONTEXT_FULL` |
-| `d1_pipeline_fileMode_alwaysRunsTheVlmAndReturnsAnAction` | Whole pipeline | answer "TURN_LEFT: there is an obstacle on the right", action `TURN_LEFT` (from the VLM) |
-| `d2_pipeline_reflexFiresOnTheSecondFrameAndSkipsTheVlm` | Reflex rule | largest box 47%, action `STOP` (reflex), VLM not run |
+| `d1_pipeline_fileMode_alwaysRunsTheVlmAndReturnsAnAction` | Whole pipeline with the default scenario | `bus.jpg`: answer "MOVE_AROUND: no object is in view", decision `MOVE_AROUND`. `zidane.jpg` (two people): answer "DO_NOT_GRAB: the object is not such an item, or it is a person or an animal.", decision `DO_NOT_GRAB`. First token 1809 ms, total 2304 ms. |
+| `d2_pipeline_reflexFiresOnTheSecondFrameAndSkipsTheVlm` | Reflex rule | largest box 47%, decision `WAIT` (reflex), VLM not run |
 | `d3_pipeline_cancelledRunReturnsNoAction` | A cancelled run sends no action | pass |
 | `d4_pipeline_sceneTextIsShortenedWhenThePromptIsNearlyFull` | Detector text is shortened to fit | prompt 478 tokens, note shown |
-| `d5_pipeline_vlmFailureGivesTheStandardError` (new) | With a stand-in VLM: a good answer gives its action; an empty answer, an answer with no allowed action and a VLM that cannot run all give `ERROR` with a note that starts with "VLM error:" | pass |
+| `d5_pipeline_vlmFailureGivesTheStandardError` (new) | With a stand-in VLM: the answer "do not grab" gives `DO_NOT_GRAB`; an empty answer, an answer with no allowed action and a VLM that cannot run all give `ERROR` with a note that starts with "VLM error:" | pass |
 
 The VLM answer on the phone starts with the same words as the answer from the ExecuTorch
 Python runtime in the notebook ("In the image, there is a large blue and white bus parked on
@@ -227,8 +236,9 @@ the exact wording depends on the image resize filter.
 - `adb shell cmd thermalservice override-status 3`: the app logged `Thermal status 3 (severe)`.
   After `adb shell cmd thermalservice reset` it logged `Thermal status 0 (none)`. The override
   was removed again. (First version and the `singleTask` build.)
-- The final APK was installed the same way: Success, both models loaded (680 MB total PSS),
-  one activity instance, no crash. This start was behind the lock screen.
+- The APKs of the second and the final version were installed the same way: Success, both
+  models loaded (680 and 681 MB total PSS), one activity instance, no crash. The start of the
+  final APK was behind the lock screen.
 - The final APK was copied to `/sdcard/Apps/Install xAgent.apk`: 72,703,251 bytes, SHA-256 on
   the phone equal to the local file.
 
@@ -245,7 +255,8 @@ see the next section):
   and the whole pipeline on files are covered by the tests above.)
 - Prompt and Actions, About, dark theme, large font on the phone's own screen.
 - The "Cooling down" banner on screen (only the log line was checked on the phone).
-- A longer Live mode timing run with the final APK (only 10 frames and 2 VLM runs were seen).
+- Live mode with the final APK and its default scenario. With the second version only 10
+  frames and 2 VLM runs were seen.
 - Installing by tapping the APK in a file manager ("Install unknown apps" prompt).
 
 ## Emulator results
@@ -291,12 +302,12 @@ the test.
 
 ## Unit tests
 
-`./gradlew testDebugUnitTest`: 129 tests, 0 failures, 0 errors, 0 skipped.
+`./gradlew testDebugUnitTest`: 133 tests, 0 failures, 0 errors, 0 skipped.
 
 | Class | Tests | Covers |
 | --- | --- | --- |
-| `ActionRulesTest` | 16 | action name rules (also the reserved name `ERROR`), add, rename, delete, reorder, reflex action reset |
-| `AnswerParserTest` | 11 | first allowed action in the answer; an empty answer and an answer with no allowed action count as failed |
+| `ActionRulesTest` | 17 | the default actions; action name rules (also the reserved name `ERROR`), add, rename, delete, reorder, reflex action reset |
+| `AnswerParserTest` | 13 | first allowed action in the answer; `GRAB` is not found inside `DO_NOT_GRAB`; an empty answer and an answer with no allowed action count as failed |
 | `BpeTokenizerTest` | 10 | 23 reference vectors from the Hugging Face tokenizer, special tokens, Unicode |
 | `ContrastTest` | 6 | the official brand color values; WCAG AA contrast of the text pairs in both themes and on the overlay (4.5:1), lines and icons (3:1) |
 | `LetterboxTest` | 9 | letterbox scale and padding, mapping boxes back |
@@ -306,7 +317,7 @@ the test.
 | `PromptBuilderTest` | 16 | final prompt text, validation, token budget levels |
 | `ReflexRuleTest` | 9 | 2 frames in a row, threshold, reset |
 | `SceneTextTest` | 7 | "person (92%) left, near" wording and shortening |
-| `SettingsCodecTest` | 6 | saving and loading settings, bad values |
+| `SettingsCodecTest` | 7 | saving and loading settings, bad values, the reflex action of a fresh install |
 | `YoloDecoderTest` | 8 | `[1, 84, 8400]` decoding, confidence threshold |
 
 ## Build and lint
@@ -324,7 +335,7 @@ Lint: 0 errors, 5 warnings. None is hidden with a baseline.
 
 Release APK (`Install xAgent.apk`, final): 72,703,251 bytes, signed with APK Signature Scheme
 v2, `lib/arm64-v8a` only, no model files inside, zip-aligned for 16 KB. SHA-256:
-`1e051adccae69ce1ff4bced7996f8b12b0a390bc32ec38c2476cec037d533810`.
+`a0ff7469cd605276906ba53f595c7021df260d831c134884f57316a0b4aeb2e9`.
 
 ## Notebook
 
@@ -371,9 +382,16 @@ What the run showed:
 | Free-space check for the import used a value that can be too optimistic | `lint` | `StorageManager.getAllocatableBytes`. |
 | The adb help text showed a fixed `/sdcard` path | `lint` | Path comes from the system. |
 | Both models were loaded twice (1381 MB instead of about 700 MB) when the app was started by an intent while it was already open: Android made a second `MainActivity`, and with it a second view model and a second copy of the models | Memory reading on the Pixel 8a | `android:launchMode="singleTask"`. Checked on the phone: the second start is delivered to the running activity, one instance, one load. |
+| After the default actions changed, a fresh install would have used the first action (`GRAB`) as the reflex action instead of `WAIT`: with nothing stored, the settings loader fell back to "`STOP`, else the first action" | Unit test `nothingStoredGivesDefaults` | The loader uses the default reflex action when the list has it. New unit test. |
 
 ## Known warnings and limits
 
+- **The answer parser looks for action names only.** "Don't grab it" is read as `GRAB`
+  (`AnswerParserTest.aNegationInOtherWordsIsNotUnderstood`). `DO_NOT_GRAB`, "do not grab" and
+  "Do-not-grab" are read as `DO_NOT_GRAB`.
+- **Deleting the reflex action** moves the reflex role to `STOP` if the list has it, else to
+  the first action. With the default list, deleting `WAIT` makes `GRAB` the reflex action. The
+  app shows a notice when this happens.
 - **16 KB pages.** `libpytorch_jni_lite.so`, `libfbjni.so` and `libc++_shared.so` (PyTorch
   Mobile 2.1.0) have 4 KB segment alignment. The APK itself is zip-aligned for 16 KB. On a
   16 KB system image Android starts the app in compatibility mode with a notice. The app

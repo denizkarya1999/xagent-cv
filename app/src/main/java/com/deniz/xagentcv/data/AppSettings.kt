@@ -70,7 +70,10 @@ object SettingsCodec {
                 ?.takeIf { it in PromptConfig.MIN_ANSWER_TOKENS..PromptConfig.MAX_ANSWER_TOKENS }
                 ?: defaults.prompt.maxAnswerTokens,
             actions = actions,
-            reflexAction = values[KEY_REFLEX_ACTION]?.takeIf { it in names } ?: safe,
+            // Stored choice, else the default reflex action when the list still has it, else a safe one.
+            reflexAction = values[KEY_REFLEX_ACTION]?.takeIf { it in names }
+                ?: defaults.prompt.reflexAction.takeIf { it in names }
+                ?: safe,
         )
         return AppSettings(
             prompt = prompt,

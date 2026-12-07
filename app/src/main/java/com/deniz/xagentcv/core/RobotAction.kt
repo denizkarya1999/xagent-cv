@@ -17,11 +17,18 @@ object ActionRules {
 
     private val NAME_PATTERN = Regex("^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$")
 
+    /** The reflex action of the default scenario. */
+    const val DEFAULT_REFLEX_ACTION = "WAIT"
+
+    /**
+     * The default scenario: a robot arm that collects the items needed for software development
+     * and for assembling a robot, and decides whether to grab what it sees.
+     */
     val DEFAULT_ACTIONS: List<RobotAction> = listOf(
-        RobotAction("MOVE_FORWARD", "the path ahead is clear"),
-        RobotAction("TURN_LEFT", "there is an obstacle on the right"),
-        RobotAction("TURN_RIGHT", "there is an obstacle on the left"),
-        RobotAction(STOP, "something is very close"),
+        RobotAction("GRAB", "an item for software development or robot assembly is in view"),
+        RobotAction("DO_NOT_GRAB", "the object is not such an item, or it is a person or an animal"),
+        RobotAction("MOVE_AROUND", "no object is in view"),
+        RobotAction(DEFAULT_REFLEX_ACTION, "something is very close or the view is not clear"),
     )
 
     /** Helps while typing: "turn left" becomes "TURN_LEFT". The result is still checked by [nameError]. */
